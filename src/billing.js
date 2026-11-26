@@ -45,7 +45,7 @@ r.get('/transactions', (req, res) => res.json(ledger.history(req.session.uid)));
 
 r.get('/refundable', (req, res) => {
   const rows = ledger.history(req.session.uid).filter((t) => t.kind === 'fund')
-    .map((t) => ({ id: t.id, paid_cents: t.amount_cents, created_at: t.created_at, remaining_cents: ledger.refundable(req.session.uid, t.id).remaining }))
+    .map((t) => ({ id: t.id, paid_cents: t.amount_cents, created_at: t.created_at, remaining_cents: (ledger.refundable(req.session.uid, t.id) || { remaining: 0 }).remaining }))
     .filter((t) => t.remaining_cents > 0);
   res.json(rows);
 });
@@ -63,6 +63,10 @@ r.post('/refund', async (req, res, next) => {
 
 // Dev only: stand-in for "generate a document" until the pipeline exists.
 if (process.env.DEV_LOGIN === '1') {
+  // Skips Stripe entirely: credits the account so the real charge/ledger flow can be tested.
+  r.post('/dev/grant', (req, res, next) => {
+    try { res.json({ balance_cents: ledger.post(req.session.uid, 'fund', 1000, 'Dev grant (no payment)') }); } catch (e) { next(e); }
+  });
   r.post('/dev/charge', (req, res, next) => {
     try { res.json({ balance_cents: ledger.charge(req.session.uid, 'Dev test: simulated document') }); } catch (e) { next(e); }
   });

@@ -12,7 +12,8 @@
 <script>
 async function load(){
   const rows=await (await fetch('/api/sheets')).json();
-  list.innerHTML=rows.map(r=>`<div class=c>
+  const T={beanstalk:'Jack and the Beanstalk',red:'Little Red Riding Hood'};let last='';
+  list.innerHTML=rows.map(r=>(r.story!==last?(last=r.story,`<h2>${T[r.story]}</h2>`):'')+`<div class=c>
    ${r.has_image?`<img src="/api/sheets/${r.key}/image?t=${Date.now()}">`:'<div class=ph>No sheet yet</div>'}
    <div style="flex:1"><b>${r.label}</b><textarea id="d-${r.key}">${r.description}</textarea>
    <p><button data-k="${r.key}">Redraw sheet</button> <span id="s-${r.key}"></span></p></div></div>`).join('');

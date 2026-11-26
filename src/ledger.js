@@ -24,7 +24,7 @@ const history = (uid) =>
 
 // Unrefunded portion of a funding payment.
 function refundable(uid, txId) {
-  const t = db.prepare("SELECT * FROM transactions WHERE id=? AND user_id=? AND kind='fund'").get(txId, uid);
+  const t = db.prepare("SELECT * FROM transactions WHERE id=? AND user_id=? AND kind='fund' AND stripe_ref IS NOT NULL").get(txId, uid);
   if (!t) return null;
   const refunded = db.prepare("SELECT COALESCE(-SUM(amount_cents),0) s FROM transactions WHERE user_id=? AND kind='refund' AND cause LIKE ?")
     .get(uid, `%[tx ${t.id}]%`).s;
