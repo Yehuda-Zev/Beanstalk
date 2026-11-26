@@ -20,7 +20,7 @@ async function load(){
   o.innerHTML=rows.map(r=>{
     const a=r.analysis, ov=ov_.checked&&r.drawn?rect(r.textBox,'#2a6bff')+(r.heroBox?rect(r.heroBox,'#1db954'):'')+(a?a.boxes.filter(b=>b.kind=='face').map(b=>rect(b,'#e53935',1)).join(''):''):'';
     const zones=a?Object.entries(a.zones).map(([k,z])=>`<span class="z ${z.clear?'ok':'bad'}">${k}: ${z.clear?'clear ✓':'✗ '+z.reasons.join(', ')}</span>`).join(''):'';
-    const planned=a?(a.zones[r.zone].clear?'<b class=ok>Planned text zone is clear</b>':'<b class=bad>Planned text zone is NOT clear</b>'):'';
+    const planned=a?(r.chosen===r.zone?`<b class=ok>Text goes ${r.zone} (planned) ✓</b>`:r.chosen?`<b class=bad>Planned ${r.zone} not clear; text would go ${r.chosen} instead</b>`:'<b class=bad>No clear text zone: redraw this page</b>'):'';
     return `<div class=row><div class=pic>${r.drawn?`<img src="/api/backgrounds/${S}/${r.n}/image?t=${encodeURIComponent(r.updated_at)}">`:'Not drawn yet'}${ov}</div>
     <div class=info><b>Page ${r.n}</b> — ${r.shot}, hero ${r.side}, text ${r.zone}${r.model?` — <i>${r.model}</i>`:''}<br>${r.text}<p>${planned}<br>${zones}</p>
     <details><summary>Prompt (editable)</summary><textarea id=p${r.n}>${r.prompt.replace(/</g,'&lt;')}</textarea></details>

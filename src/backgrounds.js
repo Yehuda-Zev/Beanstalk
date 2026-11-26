@@ -32,9 +32,11 @@ function buildPrompt(storyId, n) {
     `${label(s.hero)} is in this picture: ${p.pose}. Expression: ${p.expr}; the face clearly shows it.`,
     `${label(s.hero)} stands ${p.side === 'center' ? 'in the middle' : 'on the ' + p.side} of the picture (centre about ${pct(hb.x + hb.w / 2)}% from the left), ${pct(hb.h)}% of the picture height, with the top of the head about ${pct(hb.y)}% from the top. The whole head and face are visible and not covered.`].join(' ');
   return [
-    `Storybook illustration, ${p.shot} shot. Scene: ${p.scene}`,
+    `Storybook illustration. Scene: ${p.scene}`,
+    `Camera: pulled back far enough that every character is shown full body, head to feet, never cropped at the knees or waist. All characters stand at about the same distance from the camera, so ordinary-sized characters appear about the same size as each other${p.giantScale ? '; giants are three times as tall as Jack' : ''}.`,
     `The only characters in the picture are: ${people.join(', ') || 'none'}. Nobody else.`,
     hero, ...lines,
+    `Composition (critical): every character, head to feet, fits inside the vertical band from ${pct(p.charBand.top)}% to ${pct(p.charBand.bottom)}% of the picture height. The ${p.zone === 'bottom' ? 'bottom ' + pct(1 - p.charBand.bottom) : 'top ' + pct(p.charBand.top)}% of the picture holds only background.`,
     `Text will be placed over the ${p.zone} band of the picture (from ${pct(z.y)}% to ${pct(z.y + z.h)}% of the height). Keep that band quiet and uncluttered: plain sky, wall, floor or soft shadow. No faces and nothing important to the story in it.`,
     /bean/i.test(p.scene) ? 'Bean count (critical): exactly five beans in total: one red, one orange, one yellow, one blue, one purple. No extra beans.' : '',
     HANDS, `Look: ${LOOK}`, AVOID,
@@ -99,8 +101,11 @@ async function reanalyse(storyId, n) {
 
 function list(storyId) {
   const rows = Object.fromEntries(db.prepare('SELECT page,analysis,model,updated_at FROM backgrounds WHERE story=? AND image IS NOT NULL').all(storyId).map((r) => [r.page, r]));
-  return getStory(storyId).pages.map((p) => ({ n: p.n, text: p.text, scene: p.scene, zone: p.zone, shot: p.shot, side: p.side, heroBox: p.hidden ? null : p.heroBox, textBox: p.textBox,
-    prompt: buildPrompt(storyId, p.n), drawn: !!rows[p.n], model: rows[p.n]?.model, updated_at: rows[p.n]?.updated_at, analysis: rows[p.n]?.analysis ? JSON.parse(rows[p.n].analysis) : null }));
+  const rowsOut = getStory(storyId).pages.map((p) => ({ n: p.n, text: p.text, scene: p.scene, zone: p.zone, shot: p.shot, side: p.side, heroBox: p.hidden ? null : p.heroBox, textBox: p.textBox,
+    prompt: buildPrompt(storyId, p.n), chosen: null, drawn: !!rows[p.n], model: rows[p.n]?.model, updated_at: rows[p.n]?.updated_at, analysis: rows[p.n]?.analysis ? JSON.parse(rows[p.n].analysis) : null }));
+  // Text goes in the planned band if it is clear; otherwise the first clear band; otherwise nowhere (redraw).
+  for (const r of rowsOut) if (r.analysis) r.chosen = r.analysis.zones[r.zone].clear ? r.zone : ['bottom', 'top', 'middle'].find((z) => r.analysis.zones[z].clear) || null;
+  return rowsOut;
 }
 const image = (storyId, n) => { const r = db.prepare('SELECT image FROM backgrounds WHERE story=? AND page=?').get(storyId, n); return r && r.image && Buffer.from(r.image); };
 module.exports = { buildPrompt, draw, reanalyse, list, image };
