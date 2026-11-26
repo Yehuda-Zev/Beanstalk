@@ -34,9 +34,19 @@ const CHARACTERS = [
     desc: "a lean, scruffy grey wolf on four legs, lighter belly, amber eyes, sly look, sharp but cartoonish teeth. He is about the size of a large dog: his shoulder reaches only Red's knee, and nose to tail he is about half of Red's height." },
   { key: 'woodcutter', story: 'red', label: 'The woodcutter',
     desc: "a broad, friendly woodcutter in his 40s with a short brown beard, a red-and-black plaid shirt, brown trousers, sturdy boots, a leather belt, an axe on his shoulder. About a head and a half taller than Red." },
+  // ---- Props / settings: drawn once, then passed as references so they never change between pages ----
+  { key: 'grandmaBedroom', story: 'red', prop: true, shape: 'room', label: "Grandmother's bedroom",
+    desc: "a small, cosy bedroom in a forest cottage: a wooden bed with a patchwork quilt in faded pinks and greens and one white pillow, a tall carved wooden wardrobe with two doors, a window with floral curtains on the left, a round braided rug, a wooden floor, warm morning light. Empty: no people or animals." },
+  { key: 'nightcap', story: 'red', prop: true, shape: 'object', label: "Grandmother's nightcap",
+    desc: "a soft lilac-purple nightcap with a white lace frill around the edge and a small white pompom on top." },
 ];
 
 function sheetPrompt(c, desc, scaleLabel) {
+  if (c.prop) {
+    return c.shape === 'room'
+      ? `Reference picture of ${c.label}: ${desc} One wide view of the whole room, even soft light.\nStyle: ${STYLE}\n${NO_TEXT}`
+      : `Reference sheet of ${c.label}: ${desc} Shown alone, front view and side view side by side, on a plain light background.\nStyle: ${STYLE}\n${NO_TEXT}`;
+  }
   const views = c.hero ? 'Three poses side by side: front view, three-quarter view, side view.'
     : 'Two views side by side: front view and three-quarter view.';
   const scale = scaleLabel

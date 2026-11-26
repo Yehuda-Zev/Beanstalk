@@ -10,6 +10,7 @@ function build(s) {
     const slot = SLOTS[i];
     const band = charBand(slot), maxH = p.giantScale ? (band.bottom - band.top) / 3.1 : 1; // giants are 3x the hero
     if (p.giantScale && slot.zone === 'middle') throw new Error(`${s.id} p${slot.n}: a giant cannot fit a middle text zone`);
+    for (const k of p.props || []) { const c = CHARACTERS.find((x) => x.key === k); if (!c || !c.prop || c.story !== s.id) throw new Error(`${s.id} p${slot.n}: unknown prop ${k}`); }
     for (const k of p.cast) if (!keys.has(k)) throw new Error(`${s.id} p${slot.n}: unknown character ${k}`);
     if (!p.hidden && overlaps(heroRect(slot, maxH), textRect(slot))) throw new Error(`${s.id} p${slot.n}: hero overlaps text zone`);
     if (slot.zone === 'middle' && slot.shot !== 'wide') throw new Error(`p${slot.n}: middle text zone needs a wide shot`);

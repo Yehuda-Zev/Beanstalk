@@ -21,13 +21,16 @@ const HANDS = 'Every visible hand has exactly five fingers, drawn as soft, simpl
 
 function getStory(id) { const s = stories.find((x) => x.id === id); if (!s) throw new Error('Unknown story ' + id); return s; }
 function getPage(id, n) { const p = getStory(id).pages[n - 1]; if (!p) throw new Error('Unknown page ' + n); return p; }
-const refKeys = (s, p) => [...(p.hidden ? [] : [s.hero]), ...p.cast];
+const isProp = (k) => !!CHARACTERS.find((c) => c.key === k).prop;
+const refKeys = (s, p) => [...(p.hidden ? [] : [s.hero]), ...p.cast, ...(p.props || [])];
 
 function buildPrompt(storyId, n) {
   const s = getStory(storyId), p = getPage(storyId, n), z = ZONES[p.zone], hb = p.heroBox;
   const keys = refKeys(s, p);
-  const lines = keys.map((k, i) => `Image ${i + 1} is the reference for ${label(k)}. Draw ${label(k)} exactly as in that reference: same face, body, colours and clothes.`);
-  const people = keys.map(label);
+  const lines = keys.map((k, i) => isProp(k)
+    ? `Image ${i + 1} is the reference for ${label(k)}. Draw it exactly as in that reference: same shape, colours, pattern and design.`
+    : `Image ${i + 1} is the reference for ${label(k)}. Draw ${label(k)} exactly as in that reference: same face, body, colours and clothes.`);
+  const people = keys.filter((k) => !isProp(k)).map(label);
   const hero = p.hidden ? `${label(s.hero)} is NOT in this picture.` : [
     `${label(s.hero)} is in this picture: ${p.pose}. Expression: ${p.expr}; the face clearly shows it.`,
     `${label(s.hero)} stands ${p.side === 'center' ? 'in the middle' : 'on the ' + p.side} of the picture (centre about ${pct(hb.x + hb.w / 2)}% from the left), ${pct(hb.h)}% of the picture height, with the top of the head about ${pct(hb.y)}% from the top. The whole head and face are visible and not covered.`].join(' ');
