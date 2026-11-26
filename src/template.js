@@ -15,16 +15,17 @@ const SLOTS = [
   ['medium', 'left', 'top'], ['wide', 'center', 'bottom'], ['medium', 'right', 'bottom'], ['wide', 'center', 'middle'],
 ].map(([shot, side, zone], i) => ({ n: i + 1, shot, side, zone }));
 
-// Where the hero stands: never inside the text zone (middle zone is wide shots only; hero sits low).
-function heroRect(slot, maxH = 1) {
-  const h = Math.min(SHOT_H[slot.shot], maxH), w = h * 0.45 * (H / W), cx = SIDE_X[slot.side];
-  const y = slot.zone === 'top' ? 0.28 : slot.zone === 'bottom' ? 0.70 - h : 1 - h - 0.02;
-  return { x: cx - w / 2, y, w, h };
-}
 // Vertical band (fractions of page height) that every character must fit inside, so none enters the text zone.
 function charBand(slot) {
   const z = ZONES[slot.zone];
   return slot.zone === 'top' ? { top: z.y + z.h + 0.02, bottom: 0.98 } : slot.zone === 'bottom' ? { top: 0.02, bottom: z.y - 0.02 } : { top: z.y + z.h + 0.02, bottom: 0.98 };
+}
+// Where the hero stands: feet on the bottom of the character band. maxMult = height of the tallest
+// character in the picture relative to the hero; the hero shrinks until that character fits the band.
+function heroRect(slot, maxMult = 1) {
+  const band = charBand(slot), h = Math.min(SHOT_H[slot.shot], (band.bottom - band.top) / maxMult);
+  const w = h * 0.45 * (H / W), cx = SIDE_X[slot.side];
+  return { x: cx - w / 2, y: band.bottom - h, w, h };
 }
 const textRect = (slot) => ZONES[slot.zone];
 const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
