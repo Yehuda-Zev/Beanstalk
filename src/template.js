@@ -11,7 +11,7 @@ const SLOTS = [
   ['wide', 'center', 'bottom'], ['medium', 'left', 'top'], ['medium', 'right', 'top'], ['wide', 'center', 'bottom'],
   ['medium', 'left', 'top'], ['close', 'center', 'bottom'], ['medium', 'right', 'bottom'], ['wide', 'left', 'bottom'],
   ['medium', 'right', 'bottom'], ['wide', 'center', 'bottom'], ['medium', 'left', 'bottom'], ['wide', 'center', 'bottom'],
-  ['close', 'right', 'top'], ['wide', 'left', 'bottom'], ['medium', 'center', 'top'], ['wide', 'right', 'bottom'],
+  ['close', 'right', 'bottom'], ['wide', 'left', 'bottom'], ['medium', 'center', 'top'], ['wide', 'right', 'bottom'],
   ['medium', 'left', 'top'], ['wide', 'center', 'bottom'], ['medium', 'right', 'bottom'], ['wide', 'center', 'middle'],
 ].map(([shot, side, zone], i) => ({ n: i + 1, shot, side, zone }));
 
