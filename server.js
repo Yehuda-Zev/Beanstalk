@@ -31,6 +31,9 @@ if (process.env.DEV_LOGIN === '1') {
   app.post('/api/backgrounds/:story/:n/draw', async (req, res, next) => {
     try { await bg.draw(req.params.story, +req.params.n, { prompt: req.body.prompt, draft: !!req.body.draft }); res.json({ ok: true }); } catch (e) { next(e); }
   });
+  app.post('/api/backgrounds/:story/:n/reanalyse', async (req, res, next) => {
+    try { await bg.reanalyse(req.params.story, +req.params.n); res.json({ ok: true }); } catch (e) { next(e); }
+  });
   app.post('/api/sheets/:key/redraw', async (req, res, next) => {
     try { await sheets.draw(req.params.key, req.body.description); res.json({ ok: true }); } catch (e) { next(e); }
   });

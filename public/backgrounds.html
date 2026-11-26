@@ -10,7 +10,7 @@
  .ok{color:#0a7a2f}.bad{color:#b00020}.z{display:inline-block;margin-right:.8rem}
 </style>
 <h1>Backgrounds <select id=st><option value=beanstalk>Jack and the Beanstalk<option value=red>Little Red Riding Hood</select></h1>
-<label><input type=checkbox id=draft> Draft (fast, low quality)</label> &nbsp; <label><input type=checkbox id=ov checked> Show overlays (blue = text zone, green = hero spot, red = faces)</label>
+<label><input type=checkbox id=draft> Draft (fast, low quality)</label> &nbsp; <label><input type=checkbox id=ov checked> Show overlays (blue = text zone, green = hero spot, green = hero spot)</label>
 <div id=o></div>
 <script>
 const $=s=>document.querySelector(s), pc=v=>v*100+'%';
@@ -24,11 +24,14 @@ async function load(){
     return `<div class=row><div class=pic>${r.drawn?`<img src="/api/backgrounds/${S}/${r.n}/image?t=${encodeURIComponent(r.updated_at)}">`:'Not drawn yet'}${ov}</div>
     <div class=info><b>Page ${r.n}</b> — ${r.shot}, hero ${r.side}, text ${r.zone}${r.model?` — <i>${r.model}</i>`:''}<br>${r.text}<p>${planned}<br>${zones}</p>
     <details><summary>Prompt (editable)</summary><textarea id=p${r.n}>${r.prompt.replace(/</g,'&lt;')}</textarea></details>
-    <p><button data-n=${r.n}>${r.drawn?'Redraw':'Draw'} page ${r.n}</button> <span id=s${r.n}></span></p></div></div>`}).join('');
+    <p><button data-n=${r.n}>${r.drawn?'Redraw':'Draw'} page ${r.n}</button> ${r.drawn?`<button data-a=${r.n}>Re-check text zones</button> `:''}<span id=s${r.n}></span></p></div></div>`}).join('');
   document.querySelectorAll('button[data-n]').forEach(b=>b.onclick=async()=>{
     const n=b.dataset.n; document.querySelectorAll('button').forEach(x=>x.disabled=true); $('#s'+n).textContent='Drawing… (can take 1–3 minutes)';
     const r=await fetch(`/api/backgrounds/${S}/${n}/draw`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt:$('#p'+n).value,draft:draft_.checked})});
     if(!r.ok){alert((await r.json()).error);} load();});
 }
+document.addEventListener('click',async e=>{const n=e.target.dataset&&e.target.dataset.a;if(!n)return;
+  e.target.disabled=true;$('#s'+n).textContent='Checking…';
+  const r=await fetch(`/api/backgrounds/${st.value}/${n}/reanalyse`,{method:'POST'});if(!r.ok)alert((await r.json()).error);load();});
 const ov_=$('#ov'),draft_=$('#draft'),st=$('#st');st.onchange=ov_.onchange=load;load();
 </script>

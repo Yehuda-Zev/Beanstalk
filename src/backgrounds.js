@@ -1,6 +1,7 @@
 // Shared scene backgrounds: one per page per story, drawn once with the default hero (Jack / Red) in place.
 // Each is analysed so we know which of top / middle / bottom is safe for text.
 const OpenAI = require('openai');
+const sharp = require('sharp');
 const db = require('./db');
 const stories = require('./stories');
 const { CHARACTERS, STYLE } = require('./characters');
@@ -40,33 +41,34 @@ function buildPrompt(storyId, n) {
   ].filter(Boolean).join('\n');
 }
 
-const overlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-
-// Decide, per band, if text can go there: no face or key object inside, bodies cover little, and calm.
-function zoneSafety(boxes, busy) {
-  const out = {};
-  for (const [name, z] of Object.entries(ZONES)) {
-    const area = z.w * z.h;
-    const hit = boxes.filter((b) => b.kind !== 'character' && overlap(b, z) > 0);
-    const body = boxes.filter((b) => b.kind === 'character').reduce((a, b) => a + overlap(b, z), 0) / area;
-    const reasons = [...hit.map((b) => `${b.kind} "${b.label}" inside`), ...(body > 0.15 ? [`characters cover ${pct(body)}%`] : []), ...((busy[name] ?? 0) > 5 ? [`busy ${busy[name]}/10`] : [])];
-    out[name] = { clear: reasons.length === 0, reasons, busy: busy[name] ?? null };
-  }
-  return out;
-}
-
+// Judge each text band by looking at that band alone. (Whole-picture bounding boxes from a vision
+// model proved unreliable, so each band is cropped and checked on its own.)
 async function analyse(client, png) {
+  const meta = await sharp(png).metadata();
+  const names = Object.keys(ZONES);
+  const crops = await Promise.all(names.map(async (k) => {
+    const z = ZONES[k];
+    const buf = await sharp(png).extract({ left: Math.round(z.x * meta.width), top: Math.round(z.y * meta.height),
+      width: Math.round(z.w * meta.width), height: Math.round(z.h * meta.height) }).jpeg({ quality: 85 }).toBuffer();
+    return { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + buf.toString('base64') } };
+  }));
   const res = await client.chat.completions.create({
     model: VISION, response_format: { type: 'json_object' },
     messages: [{ role: 'user', content: [
-      { type: 'text', text: 'List what is in this storybook picture. Reply only with JSON: {"boxes":[{"label":"...","kind":"face|character|object","x":0,"y":0,"w":0,"h":0}],"busy":{"top":0,"middle":0,"bottom":0}}. ' +
-        'Boxes are fractions (0 to 1) of image width and height, x,y the top-left corner. Give one "face" box for every face (people and animals), one "character" box for every whole character, and one "object" box for each item the story needs the reader to see (beans, gold, axe, basket, flowers...). ' +
-        '"busy" rates how cluttered the top, middle and bottom thirds are for placing text (0 = plain and calm, 10 = very busy).' },
-      { type: 'image_url', image_url: { url: 'data:image/png;base64,' + png.toString('base64') } } ] }],
+      { type: 'text', text: `These ${names.length} images are strips cut from one storybook picture, in this order: ${names.join(', ')}. A caption will be written over each strip. ` +
+        'For each strip decide whether a caption can sit over it without hiding anything. Set clear=false if the strip contains any face (person or animal), any visible part of a character\'s body beyond a tiny corner, or any item the story needs the reader to see (beans, gold, tools, animals, important props). ' +
+        'Plain sky, walls, floor, ground, grass, shadows and simple background are fine. List what you found in "found" (empty if nothing). busy = how cluttered the strip is for reading text: 0 plain and calm, 10 very busy. ' +
+        'Reply only with JSON: {"' + names.join('":{"clear":true,"found":[],"busy":0},"') + '":{"clear":true,"found":[],"busy":0}}' },
+      ...crops ] }],
   });
   const j = JSON.parse(res.choices[0].message.content);
-  const boxes = (j.boxes || []).filter((b) => ['x', 'y', 'w', 'h'].every((k) => typeof b[k] === 'number'));
-  return { boxes, zones: zoneSafety(boxes, j.busy || {}) };
+  const zones = {};
+  for (const k of names) {
+    const v = j[k] || {}, busy = Number(v.busy ?? 0), found = Array.isArray(v.found) ? v.found : [];
+    const reasons = [...found, ...(busy > 5 ? [`busy ${busy}/10`] : [])];
+    zones[k] = { clear: v.clear === true && busy <= 5, reasons: reasons.length ? reasons : (v.clear === true ? [] : ['not clear']), busy };
+  }
+  return { boxes: [], zones };
 }
 
 async function draw(storyId, n, { prompt, draft } = {}) {
@@ -87,10 +89,18 @@ async function draw(storyId, n, { prompt, draft } = {}) {
   console.log(`background ${storyId} p${n}: ${((Date.now() - t0) / 1000).toFixed(1)}s ${cfg.model}/${cfg.quality}`);
 }
 
+// Re-run only the text-zone check on an existing picture (no new image is drawn).
+async function reanalyse(storyId, n) {
+  const png = image(storyId, n);
+  if (!png) throw new Error('Page not drawn yet');
+  const a = await analyse(new OpenAI({ apiKey: process.env.OPENAI_API_KEY }), png);
+  db.prepare('UPDATE backgrounds SET analysis=? WHERE story=? AND page=?').run(JSON.stringify(a), storyId, n);
+}
+
 function list(storyId) {
   const rows = Object.fromEntries(db.prepare('SELECT page,analysis,model,updated_at FROM backgrounds WHERE story=? AND image IS NOT NULL').all(storyId).map((r) => [r.page, r]));
   return getStory(storyId).pages.map((p) => ({ n: p.n, text: p.text, scene: p.scene, zone: p.zone, shot: p.shot, side: p.side, heroBox: p.hidden ? null : p.heroBox, textBox: p.textBox,
     prompt: buildPrompt(storyId, p.n), drawn: !!rows[p.n], model: rows[p.n]?.model, updated_at: rows[p.n]?.updated_at, analysis: rows[p.n]?.analysis ? JSON.parse(rows[p.n].analysis) : null }));
 }
 const image = (storyId, n) => { const r = db.prepare('SELECT image FROM backgrounds WHERE story=? AND page=?').get(storyId, n); return r && r.image && Buffer.from(r.image); };
-module.exports = { buildPrompt, draw, list, image };
+module.exports = { buildPrompt, draw, reanalyse, list, image };
