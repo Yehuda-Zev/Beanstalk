@@ -102,12 +102,18 @@ async function reanalyse(storyId, n) {
 }
 
 function list(storyId) {
-  const rows = Object.fromEntries(db.prepare('SELECT page,analysis,model,updated_at FROM backgrounds WHERE story=? AND image IS NOT NULL').all(storyId).map((r) => [r.page, r]));
+  const rows = Object.fromEntries(db.prepare('SELECT page,analysis,model,updated_at,text_zone FROM backgrounds WHERE story=? AND image IS NOT NULL').all(storyId).map((r) => [r.page, r]));
   const rowsOut = getStory(storyId).pages.map((p) => ({ n: p.n, text: p.text, scene: p.scene, zone: p.zone, shot: p.shot, side: p.side, heroBox: p.hidden ? null : p.heroBox, textBox: p.textBox,
-    prompt: buildPrompt(storyId, p.n), chosen: null, drawn: !!rows[p.n], model: rows[p.n]?.model, updated_at: rows[p.n]?.updated_at, analysis: rows[p.n]?.analysis ? JSON.parse(rows[p.n].analysis) : null }));
+    prompt: buildPrompt(storyId, p.n), chosen: null, override: rows[p.n]?.text_zone || null, drawn: !!rows[p.n], model: rows[p.n]?.model, updated_at: rows[p.n]?.updated_at, analysis: rows[p.n]?.analysis ? JSON.parse(rows[p.n].analysis) : null }));
   // Text goes in the planned band if it is clear; otherwise the first clear band; otherwise nowhere (redraw).
-  for (const r of rowsOut) if (r.analysis) r.chosen = r.analysis.zones[r.zone].clear ? r.zone : ['bottom', 'top', 'middle'].find((z) => r.analysis.zones[z].clear) || null;
+  for (const r of rowsOut) if (r.override) r.chosen = r.override;
+  else if (r.analysis) r.chosen = r.analysis.zones[r.zone].clear ? r.zone : ['bottom', 'top', 'middle'].find((z) => r.analysis.zones[z].clear) || null;
   return rowsOut;
 }
 const image = (storyId, n) => { const r = db.prepare('SELECT image FROM backgrounds WHERE story=? AND page=?').get(storyId, n); return r && r.image && Buffer.from(r.image); };
-module.exports = { buildPrompt, draw, reanalyse, list, image };
+// Pick the text band by hand (null goes back to automatic). Does not touch the image.
+function setZone(storyId, n, zone) {
+  if (zone !== null && !ZONES[zone]) throw new Error('Bad zone');
+  db.prepare('UPDATE backgrounds SET text_zone=? WHERE story=? AND page=?').run(zone, storyId, n);
+}
+module.exports = { setZone, buildPrompt, draw, reanalyse, list, image };

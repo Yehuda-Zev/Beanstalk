@@ -8,4 +8,6 @@ fs.mkdirSync(path.dirname(file), { recursive: true });
 const db = new DatabaseSync(file);
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
+// Lightweight migration: a text band you pick by hand for a page.
+try { db.exec('ALTER TABLE backgrounds ADD COLUMN text_zone TEXT'); } catch { /* already there */ }
 module.exports = db;
