@@ -49,3 +49,13 @@ CREATE TABLE IF NOT EXISTS character_sheets (
   updated_at TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_tx_stripe ON transactions(kind, stripe_ref) WHERE stripe_ref IS NOT NULL;
+CREATE TABLE IF NOT EXISTS backgrounds (
+  story TEXT NOT NULL,
+  page INTEGER NOT NULL,
+  image BLOB,
+  prompt TEXT,
+  analysis TEXT,        -- JSON: boxes + per-zone safety
+  model TEXT,
+  updated_at TEXT,
+  PRIMARY KEY (story, page)
+);

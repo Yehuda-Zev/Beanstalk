@@ -25,6 +25,12 @@ if (process.env.DEV_LOGIN === '1') {
   sheets.seed();
   app.get('/api/sheets', (_req, res) => res.json(sheets.list()));
   app.get('/api/sheets/:key/image', (req, res) => { const b = sheets.image(req.params.key); b ? res.type('png').send(b) : res.sendStatus(404); });
+  const bg = require('./src/backgrounds');
+  app.get('/api/backgrounds/:story', (req, res, next) => { try { res.json(bg.list(req.params.story)); } catch (e) { next(e); } });
+  app.get('/api/backgrounds/:story/:n/image', (req, res) => { const b = bg.image(req.params.story, +req.params.n); b ? res.type('png').send(b) : res.sendStatus(404); });
+  app.post('/api/backgrounds/:story/:n/draw', async (req, res, next) => {
+    try { await bg.draw(req.params.story, +req.params.n, { prompt: req.body.prompt, draft: !!req.body.draft }); res.json({ ok: true }); } catch (e) { next(e); }
+  });
   app.post('/api/sheets/:key/redraw', async (req, res, next) => {
     try { await sheets.draw(req.params.key, req.body.description); res.json({ ok: true }); } catch (e) { next(e); }
   });
