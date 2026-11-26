@@ -1,0 +1,49 @@
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT UNIQUE NOT NULL,
+  name TEXT,
+  balance_cents INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS transactions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  kind TEXT NOT NULL,            -- fund | charge | refund
+  amount_cents INTEGER NOT NULL, -- signed: credit +, debit -
+  cause TEXT NOT NULL,
+  stripe_ref TEXT,
+  book_id INTEGER,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS books (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  story TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  pdf BLOB,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS page_images (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  book_id INTEGER NOT NULL REFERENCES books(id),
+  page INTEGER NOT NULL,
+  image BLOB,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  chosen_attempt INTEGER,
+  UNIQUE (book_id, page)
+);
+CREATE TABLE IF NOT EXISTS api_costs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  book_id INTEGER NOT NULL REFERENCES books(id),
+  page INTEGER,
+  call_type TEXT NOT NULL,       -- image | retry | analysis
+  cost_micros INTEGER NOT NULL,  -- millionths of a dollar
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS characters (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  story TEXT NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT,
+  image BLOB
+);
