@@ -1,2 +1,5 @@
 .env
-node_modulesout/
+node_modules/
+out/
+*.db
+*.db-journal
