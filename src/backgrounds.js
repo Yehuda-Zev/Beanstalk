@@ -33,8 +33,7 @@ function buildPrompt(storyId, n) {
     `${label(s.hero)} stands ${p.side === 'center' ? 'in the middle' : 'on the ' + p.side} of the picture (centre about ${pct(hb.x + hb.w / 2)}% from the left), ${pct(hb.h)}% of the picture height, with the top of the head about ${pct(hb.y)}% from the top. The whole head and face are visible and not covered.`].join(' ');
   return [
     `Storybook illustration. Scene: ${p.scene}`,
-    `Camera: pulled back far enough that every character is shown full body, head to feet, never cropped at the knees or waist. All characters stand at about the same distance from the camera, so their sizes follow the heights below.`,
-    `Heights relative to ${label(s.hero)}: ${keys.filter((k) => k !== s.hero).map((k) => { const c = CHARACTERS.find((x) => x.key === k); return (p.far || []).includes(k) ? `${label(k)} is far in the background, small because of distance` : `${label(k)} about ${c.tall} times ${label(s.hero)}'s height`; }).join('; ')}.`,
+    `Camera: pulled back far enough that every character is shown full body, head to feet, never cropped at the knees or waist. All characters stand at about the same distance from the camera, so ordinary-sized characters appear about the same size as each other${p.giantScale ? '; giants are three times as tall as Jack' : ''}.`,
     `The only characters in the picture are: ${people.join(', ') || 'none'}. Nobody else.`,
     hero, ...lines,
     `Composition (critical): every character, head to feet, fits inside the vertical band from ${pct(p.charBand.top)}% to ${pct(p.charBand.bottom)}% of the picture height. The ${p.zone === 'bottom' ? 'bottom ' + pct(1 - p.charBand.bottom) : 'top ' + pct(p.charBand.top)}% of the picture holds only background.`,
@@ -59,7 +58,7 @@ async function analyse(client, png) {
     model: VISION, response_format: { type: 'json_object' },
     messages: [{ role: 'user', content: [
       { type: 'text', text: `These ${names.length} images are strips cut from one storybook picture, in this order: ${names.join(', ')}. A caption will be written over each strip. ` +
-        'For each strip decide whether a caption can sit over it without hiding anything. Set clear=false if the strip contains any face (person or animal), any part of any character\'s body, including feet, boots, hands and legs, unless it is a tiny sliver (under about 5% of the strip), or any item the story needs the reader to see (beans, gold, tools, animals, important props). ' +
+        'For each strip decide whether a caption can sit over it without hiding anything. Set clear=false if the strip contains any face (person or animal), any visible part of a character\'s body beyond a tiny corner, or any item the story needs the reader to see (beans, gold, tools, animals, important props). ' +
         'Plain sky, walls, floor, ground, grass, shadows and simple background are fine. List what you found in "found" (empty if nothing). busy = how cluttered the strip is for reading text: 0 plain and calm, 10 very busy. ' +
         'Reply only with JSON: {"' + names.join('":{"clear":true,"found":[],"busy":0},"') + '":{"clear":true,"found":[],"busy":0}}' },
       ...crops ] }],
