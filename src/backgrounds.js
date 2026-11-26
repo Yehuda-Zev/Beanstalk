@@ -37,6 +37,7 @@ function buildPrompt(storyId, n) {
     `The only characters in the picture are: ${people.join(', ') || 'none'}. Nobody else.`,
     hero, ...lines,
     `Composition (critical): every character, head to feet, fits inside the vertical band from ${pct(p.charBand.top)}% to ${pct(p.charBand.bottom)}% of the picture height. The ${p.zone === 'bottom' ? 'bottom ' + pct(1 - p.charBand.bottom) : 'top ' + pct(p.charBand.top)}% of the picture holds only background.`,
+    ...(p.continue ? [`Image ${keys.length + 1} is the previous page's picture of the same place. Draw the same room exactly as in Image ${keys.length + 1}: same furniture, stove, walls, floor, colours and lighting, but from this page's camera view. Do not copy its characters or their poses; the only characters are those listed above.`] : []),
     `Text will be placed over the ${p.zone} band of the picture (from ${pct(z.y)}% to ${pct(z.y + z.h)}% of the height). Keep that band quiet and uncluttered: plain sky, wall, floor or soft shadow. No faces and nothing important to the story in it.`,
     /\bbeans?\b/i.test(p.scene) ? 'Bean count (critical): exactly five beans in total: one red, one orange, one yellow, one blue, one purple. No extra beans.' : '',
     HANDS, `Look: ${LOOK}`, AVOID,
@@ -79,6 +80,7 @@ async function draw(storyId, n, { prompt, draft } = {}) {
   const text = prompt || buildPrompt(storyId, n);
   const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
   const refs = refKeys(s, p).map((k) => { const b = sheets.image(k); if (!b) throw new Error(`Draw the sheet for ${label(k)} first.`); return b; });
+  if (p.continue) { const prev = image(storyId, p.continue); if (!prev) throw new Error(`Draw page ${p.continue} first: this page continues from it.`); refs.push(prev); }
   const t0 = Date.now();
   const r = await client.images.edit({ ...cfg, size: '1536x1024', prompt: text,
     image: await Promise.all(refs.map((b, i) => OpenAI.toFile(b, `ref${i}.png`, { type: 'image/png' }))) });
