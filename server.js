@@ -1,12 +1,32 @@
 require('dotenv').config();
 const express = require('express');
+const session = require('express-session');
 const db = require('./src/db');
 
 const app = express();
 app.use(express.json());
+app.use(session({ secret: process.env.SESSION_SECRET || 'dev-only', resave: false, saveUninitialized: false, cookie: { sameSite: 'lax' } }));
 app.use(express.static('public'));
+
 app.get('/api/health', (_req, res) =>
   res.json({ ok: true, users: db.prepare('SELECT COUNT(*) AS n FROM users').get().n }));
+
+if (process.env.DEV_LOGIN === '1') {
+  app.post('/auth/dev', (req, res) => {
+    db.prepare("INSERT OR IGNORE INTO users (email,name) VALUES ('dev@local','Dev User')").run();
+    req.session.uid = db.prepare("SELECT id FROM users WHERE email='dev@local'").get().id;
+    res.json({ ok: true });
+  });
+}
+app.post('/auth/logout', (req, res) => req.session.destroy(() => res.json({ ok: true })));
+
+const needUser = (req, res, next) => (req.session.uid ? next() : res.status(401).json({ error: 'Not signed in' }));
+app.use('/api/billing', needUser, require('./src/billing'));
+
+app.use((err, _req, res, _next) => {
+  console.error(err);
+  res.status(err.status || 500).json({ error: err.message });
+});
 
 const port = process.env.PORT || 3000;
 app.listen(port, () => console.log(`http://localhost:${port}`));

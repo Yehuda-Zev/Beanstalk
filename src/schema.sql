@@ -47,3 +47,4 @@ CREATE TABLE IF NOT EXISTS characters (
   description TEXT,
   image BLOB
 );
+CREATE UNIQUE INDEX IF NOT EXISTS ux_tx_stripe ON transactions(kind, stripe_ref) WHERE stripe_ref IS NOT NULL;
