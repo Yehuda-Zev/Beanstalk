@@ -38,7 +38,7 @@ function buildPrompt(storyId, n) {
     hero, ...lines,
     `Composition (critical): every character, head to feet, fits inside the vertical band from ${pct(p.charBand.top)}% to ${pct(p.charBand.bottom)}% of the picture height. The ${p.zone === 'bottom' ? 'bottom ' + pct(1 - p.charBand.bottom) : 'top ' + pct(p.charBand.top)}% of the picture holds only background.`,
     `Text will be placed over the ${p.zone} band of the picture (from ${pct(z.y)}% to ${pct(z.y + z.h)}% of the height). Keep that band quiet and uncluttered: plain sky, wall, floor or soft shadow. No faces and nothing important to the story in it.`,
-    /bean/i.test(p.scene) ? 'Bean count (critical): exactly five beans in total: one red, one orange, one yellow, one blue, one purple. No extra beans.' : '',
+    /\bbeans?\b/i.test(p.scene) ? 'Bean count (critical): exactly five beans in total: one red, one orange, one yellow, one blue, one purple. No extra beans.' : '',
     HANDS, `Look: ${LOOK}`, AVOID,
   ].filter(Boolean).join('\n');
 }
