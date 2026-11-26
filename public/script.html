@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Story scripts</title>
+<style>body{font:15px system-ui;max-width:1100px;margin:1.5rem auto;padding:0 1rem;color:#222}
+table{width:100%;border-collapse:collapse;margin-bottom:2rem}td,th{padding:.4rem;border-bottom:1px solid #ddd;vertical-align:top;text-align:left}
+.n{width:2rem;font-weight:700}.t{width:32%}.s{color:#555;font-size:13px}.tag{font-size:12px;background:#eef;padding:1px 6px;border-radius:6px;white-space:nowrap}</style>
+<h1>Story scripts</h1><div id=o></div>
+<script>fetch('/api/stories').then(r=>r.json()).then(S=>{o.innerHTML=S.map(s=>`<h2>${s.title}</h2><table><tr><th>#<th>Text<th>Scene / hero<th>Template slot</tr>`+
+ s.pages.map(p=>`<tr><td class=n>${p.n}<td class=t>${p.text}<td class=s>${p.scene}<br><i>${s.hero}: ${p.expr}; ${p.pose}</i><br>Cast: ${p.cast.join(', ')||'—'}<td><span class=tag>${p.shot}</span> <span class=tag>hero ${p.side}</span> <span class=tag>text ${p.zone}</span></tr>`).join('')+'</table>').join('')})</script>

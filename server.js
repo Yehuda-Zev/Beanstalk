@@ -30,6 +30,8 @@ if (process.env.DEV_LOGIN === '1') {
   });
 }
 
+app.get('/api/stories', (_req, res) => res.json(require('./src/stories')));
+
 const needUser = (req, res, next) => (req.session.uid ? next() : res.status(401).json({ error: 'Not signed in' }));
 app.use('/api/billing', needUser, require('./src/billing'));
 
