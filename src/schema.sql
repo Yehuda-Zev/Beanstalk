@@ -40,11 +40,12 @@ CREATE TABLE IF NOT EXISTS api_costs (
   cost_micros INTEGER NOT NULL,  -- millionths of a dollar
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE TABLE IF NOT EXISTS characters (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+CREATE TABLE IF NOT EXISTS character_sheets (
+  key TEXT PRIMARY KEY,
   story TEXT NOT NULL,
-  name TEXT NOT NULL,
-  description TEXT,
-  image BLOB
+  label TEXT NOT NULL,
+  description TEXT NOT NULL,
+  image BLOB,
+  updated_at TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_tx_stripe ON transactions(kind, stripe_ref) WHERE stripe_ref IS NOT NULL;

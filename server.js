@@ -20,6 +20,16 @@ if (process.env.DEV_LOGIN === '1') {
 }
 app.post('/auth/logout', (req, res) => req.session.destroy(() => res.json({ ok: true })));
 
+if (process.env.DEV_LOGIN === '1') {
+  const sheets = require('./src/sheets');
+  sheets.seed();
+  app.get('/api/sheets', (_req, res) => res.json(sheets.list()));
+  app.get('/api/sheets/:key/image', (req, res) => { const b = sheets.image(req.params.key); b ? res.type('png').send(b) : res.sendStatus(404); });
+  app.post('/api/sheets/:key/redraw', async (req, res, next) => {
+    try { await sheets.draw(req.params.key, req.body.description); res.json({ ok: true }); } catch (e) { next(e); }
+  });
+}
+
 const needUser = (req, res, next) => (req.session.uid ? next() : res.status(401).json({ error: 'Not signed in' }));
 app.use('/api/billing', needUser, require('./src/billing'));
 
