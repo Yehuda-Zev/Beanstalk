@@ -31,7 +31,7 @@ const CHARACTERS = [
   { key: 'grandma', story: 'red', label: 'Grandmother',
     desc: "a frail, kindly old woman with white hair in a bun, small round spectacles, a lilac nightgown and cap, a patchwork shawl. About as tall as Red's mother, slightly stooped." },
   { key: 'wolf', story: 'red', scaleWith: 'red', label: 'The wolf',
-    desc: "a lean, scruffy grey wolf on four legs, lighter belly, amber eyes, sly look, sharp but cartoonish teeth. He is smaller than Red is tall: his shoulder reaches only Red's waist, and nose to tail he is about three-quarters of Red's height." },
+    desc: "a lean, scruffy grey wolf on four legs, lighter belly, amber eyes, sly look, sharp but cartoonish teeth. He is about the size of a large dog: his shoulder reaches only Red's knee, and nose to tail he is about half of Red's height." },
   { key: 'woodcutter', story: 'red', label: 'The woodcutter',
     desc: "a broad, friendly woodcutter in his 40s with a short brown beard, a red-and-black plaid shirt, brown trousers, sturdy boots, a leather belt, an axe on his shoulder. About a head and a half taller than Red." },
 ];
