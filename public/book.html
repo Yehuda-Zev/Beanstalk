@@ -27,7 +27,7 @@ function render(s){
   const rv=s.status==='review';$('#review').style.display=rv?'block':'none';if(rv)$('#sheetimg').src=`/api/books/${s.id}/sheet?t=${Date.now()}`;
   window.curBook=s.id;$('#prog').style.display=rv?'none':'block';$('#stage').textContent=s.status==='failed'?'Failed: '+(s.error||''):s.status==='done'?'Your book is ready':s.stage;
   const sh=s.status==='sheeting';if(sh&&window.lastSt!=='sheeting'){$('#fill').style.transition='none';$('#fill').style.width='0%';void $('#fill').offsetWidth}window.lastSt=s.status;$('#pct').textContent=sh?'':s.percent+'%';$('#fill').style.transition=sh?'width 30s ease-out':'width .4s';$('#fill').style.width=(sh?25:s.percent)+'%';$('#fill').style.background=s.status==='failed'?'#b00020':'#2a6bff';
-  $('#info').textContent=(s.seconds?`finished in ${s.seconds}s · `:'')+`${s.done} of ${s.total} pages · ${s.api_calls} API calls · est. cost $${(s.cost_micros/1e6).toFixed(2)}`;
+  $('#info').textContent=(s.seconds?`finished in ${s.seconds}s · `:'')+`${s.done} of ${s.total} pages · ${s.api_calls} API calls · est. cost $${(s.cost_micros/1e6).toFixed(2)}`+(s.cost_by&&s.cost_by.length?' ('+s.cost_by.map(x=>`${x.n}× ${x.t} $${(x.c/1e6).toFixed(2)}`).join(', ')+')':'');
   $('#grid').innerHTML=s.pages.map(p=>{const v=Array.isArray(p.verdict)?p.verdict.find(a=>a.n===p.chosen):null;
     let b='';if(p.status==='working')b=`<span class=badge>${p.attempts?`attempt ${p.attempts} of 3 · ${p.verdict&&p.verdict.phase==='checking'?'checking':'drawing'}`:'starting'}</span>`;
     else if(p.status==='done')b=`<span class="badge ${p.passed?'':'warn'}">${p.attempts?`attempt ${p.chosen} of ${p.attempts}${v&&v.score!=null?' · score '+v.score:''}${p.passed?'':' · best of '+p.attempts}`:'no hero on this page'}</span>`;

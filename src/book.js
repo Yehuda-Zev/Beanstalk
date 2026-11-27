@@ -25,7 +25,8 @@ function getState(bookId) {
   const percent = b.status === 'done' ? 100 : b.status === 'sheeting' ? 0 : b.status === 'review' ? 0 : Math.max(2, pageShare);
   const seconds = b.started_at && b.finished_at ? Math.round((Date.parse(b.finished_at + 'Z') - Date.parse(b.started_at + 'Z')) / 1000) : null;
   const cost = db.prepare('SELECT COALESCE(SUM(cost_micros),0) c, COUNT(*) n FROM api_costs WHERE book_id=?').get(bookId);
-  return { ...b, pages, done, total: pages.length, percent, seconds, cost_micros: cost.c, api_calls: cost.n };
+  const by = db.prepare('SELECT call_type t, COUNT(*) n, SUM(cost_micros) c FROM api_costs WHERE book_id=? GROUP BY call_type').all(bookId);
+  return { ...b, pages, done, total: pages.length, percent, seconds, cost_micros: cost.c, api_calls: cost.n, cost_by: by };
 }
 const publish = (bookId) => { const s = getState(bookId); if (s) bus.emit('book:' + bookId, s); };
 const setStage = (bookId, stage) => { db.prepare('UPDATE books SET stage=? WHERE id=?').run(stage, bookId); publish(bookId); };
