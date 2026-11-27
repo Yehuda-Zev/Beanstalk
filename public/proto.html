@@ -37,9 +37,10 @@ let d=null;const pp=$('#pagepic');
 pp.onmousedown=e=>{const r=pp.getBoundingClientRect();d={x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height}};
 pp.onmousemove=e=>{if(!d)return;const r=pp.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;box={x:Math.min(d.x,x),y:Math.min(d.y,y),w:Math.abs(x-d.x),h:Math.abs(y-d.y)};showBox()};
 window.onmouseup=()=>{d=null};
-$('#swap').onclick=async()=>{if(!childId)return alert('Make the child sheet first');log('Swapping head… ');
- const t=Date.now();const r=await fetch('/api/proto/swap',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({story:S(),n:N(),childId})});
- if(!r.ok){log('Failed: '+(await r.json()).error);return}
- $('#out').src=URL.createObjectURL(await r.blob());log(`Swap done in ${r.headers.get('X-Seconds')}s`)};
+$('#swap').onclick=async()=>{if(!childId)return alert('Make the child sheet first');log('Swapping head, then analysing… ');
+ const r=await fetch('/api/proto/swap',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({story:S(),n:N(),childId})});
+ const j=await r.json();if(!r.ok){log('Failed: '+j.error);return}
+ $('#out').src=j.image;
+ log(`Done in ${j.seconds}s. Used attempt ${j.chosen} of ${j.attempts.length} made (max 3). `+j.attempts.map(a=>`#${a.n}: ${a.unchecked?'not analysed':'score '+a.score+(a.pass?' PASS':' FAIL')+(a.missing.length?' missing: '+a.missing.join(', '):'')+(a.defects.length?' defects: '+a.defects.join(', '):'')}`).join(' | '))};
 load();
 </script>

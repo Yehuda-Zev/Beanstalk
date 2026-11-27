@@ -48,7 +48,10 @@ if (process.env.DEV_LOGIN === '1') {
     try { const box = req.body.box || await child.detectHead(req.params.story, +req.params.n); child.saveHead(req.params.story, +req.params.n, box); res.json(box); } catch (e) { next(e); }
   });
   app.post('/api/proto/swap', async (req, res, next) => {
-    try { const t0 = Date.now(); const out = await child.swapHead(req.body.story, +req.body.n, +req.body.childId); res.set('X-Seconds', ((Date.now() - t0) / 1000).toFixed(1)).type('png').send(out); } catch (e) { next(e); }
+    try {
+      const t0 = Date.now(); const r = await child.swapHead(req.body.story, +req.body.n, +req.body.childId);
+      res.json({ image: 'data:image/png;base64,' + r.png.toString('base64'), attempts: r.attempts, chosen: r.chosen, seconds: +((Date.now() - t0) / 1000).toFixed(1) });
+    } catch (e) { next(e); }
   });
   app.post('/api/sheets/:key/redraw', async (req, res, next) => {
     try { await sheets.draw(req.params.key, req.body.description); res.json({ ok: true }); } catch (e) { next(e); }
