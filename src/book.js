@@ -22,7 +22,7 @@ function getState(bookId) {
     .map((p) => ({ ...p, passed: p.passed == null ? null : !!p.passed, verdict: p.verdict ? JSON.parse(p.verdict) : null }));
   const done = pages.filter((p) => p.status === 'done').length;
   const pageShare = Math.round(95 * done / (pages.length || 1));
-  const percent = b.status === 'done' ? 100 : b.status === 'sheeting' ? 30 : b.status === 'review' ? 0 : Math.max(2, pageShare);
+  const percent = b.status === 'done' ? 100 : b.status === 'sheeting' ? 0 : b.status === 'review' ? 0 : Math.max(2, pageShare);
   const seconds = b.started_at && b.finished_at ? Math.round((Date.parse(b.finished_at + 'Z') - Date.parse(b.started_at + 'Z')) / 1000) : null;
   const cost = db.prepare('SELECT COALESCE(SUM(cost_micros),0) c, COUNT(*) n FROM api_costs WHERE book_id=?').get(bookId);
   return { ...b, pages, done, total: pages.length, percent, seconds, cost_micros: cost.c, api_calls: cost.n };

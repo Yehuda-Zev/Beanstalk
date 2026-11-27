@@ -26,7 +26,7 @@ async function shrink(f){const bm=await createImageBitmap(f),k=Math.min(1,1600/M
 function render(s){
   const rv=s.status==='review';$('#review').style.display=rv?'block':'none';if(rv)$('#sheetimg').src=`/api/books/${s.id}/sheet?t=${Date.now()}`;
   window.curBook=s.id;$('#prog').style.display=rv?'none':'block';$('#stage').textContent=s.status==='failed'?'Failed: '+(s.error||''):s.status==='done'?'Your book is ready':s.stage;
-  $('#pct').textContent=s.percent+'%';$('#fill').style.width=s.percent+'%';$('#fill').style.background=s.status==='failed'?'#b00020':'#2a6bff';
+  const sh=s.status==='sheeting';$('#pct').textContent=sh?'':s.percent+'%';$('#fill').style.transition=sh?'width 30s ease-out':'width .4s';$('#fill').style.width=(sh?25:s.percent)+'%';$('#fill').style.background=s.status==='failed'?'#b00020':'#2a6bff';
   $('#info').textContent=(s.seconds?`finished in ${s.seconds}s · `:'')+`${s.done} of ${s.total} pages · ${s.api_calls} API calls · est. cost $${(s.cost_micros/1e6).toFixed(2)}`;
   $('#grid').innerHTML=s.pages.map(p=>{const v=Array.isArray(p.verdict)?p.verdict.find(a=>a.n===p.chosen):null;
     let b='';if(p.status==='working')b=`<span class=badge>${p.attempts?`attempt ${p.attempts} of 3 · ${p.verdict&&p.verdict.phase==='checking'?'checking':'drawing'}`:'starting'}</span>`;
