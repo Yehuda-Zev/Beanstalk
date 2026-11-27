@@ -1,0 +1,41 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Make a storybook</title>
+<style>
+ body{font:15px system-ui;max-width:1200px;margin:1rem auto;padding:0 1rem;color:#222}
+ button{padding:.5rem 1rem;border-radius:8px;border:1px solid #888;background:#fff;cursor:pointer}
+ #bar{height:14px;background:#e6e6e6;border-radius:7px;overflow:hidden;margin:.6rem 0}#fill{height:100%;width:0;background:#2a6bff;transition:width .4s}
+ #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:.7rem;margin-top:1rem}
+ .t{position:relative;aspect-ratio:3/2;background:#eee;border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#888;font-size:13px}
+ .t img{width:100%;height:100%;object-fit:cover}.badge{position:absolute;left:4px;bottom:4px;background:#000b;color:#fff;font-size:11px;padding:2px 6px;border-radius:6px}
+ .n{position:absolute;left:4px;top:4px;background:#fffc;font-size:11px;padding:0 5px;border-radius:6px}.fail{background:#b00020}.warn{background:#a86400}
+ #old a{margin-right:.8rem}
+</style>
+<h1>Make a storybook</h1>
+<div id=new>
+ <select id=st><option value=beanstalk>Jack and the Beanstalk<option value=red>Little Red Riding Hood</select>
+ <input type=file id=photo accept="image/*"> <button id=go>Make my book</button> <span id=err style="color:#b00020"></span>
+</div>
+<p id=old></p>
+<div id=prog style=display:none><div><b id=stage></b> <span id=pct></span> <span id=info style="color:#666"></span></div><div id=bar><div id=fill></div></div></div>
+<div id=grid></div>
+<script>
+const $=s=>document.querySelector(s); let es=null;
+async function api(p,b){const r=await fetch(p,b?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}:{});if(r.status===401){await fetch('/auth/dev',{method:'POST'});return api(p,b)}const j=await r.json();if(!r.ok)throw Error(j.error);return j}
+async function shrink(f){const bm=await createImageBitmap(f),k=Math.min(1,1600/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.9)}
+function render(s){
+  $('#prog').style.display='block';$('#stage').textContent=s.status==='failed'?'Failed: '+(s.error||''):s.status==='done'?'Your book is ready':s.stage;
+  $('#pct').textContent=s.percent+'%';$('#fill').style.width=s.percent+'%';$('#fill').style.background=s.status==='failed'?'#b00020':'#2a6bff';
+  $('#info').textContent=`${s.done} of ${s.total} pages · ${s.api_calls} API calls · est. cost $${(s.cost_micros/1e6).toFixed(2)}`;
+  $('#grid').innerHTML=s.pages.map(p=>{const v=Array.isArray(p.verdict)?p.verdict.find(a=>a.n===p.chosen):null;
+    let b='';if(p.status==='working')b=`<span class=badge>${p.attempts?`attempt ${p.attempts} of 3 · ${p.verdict&&p.verdict.phase==='checking'?'checking':'drawing'}`:'starting'}</span>`;
+    else if(p.status==='done')b=`<span class="badge ${p.passed?'':'warn'}">${p.attempts?`attempt ${p.chosen} of ${p.attempts}${v&&v.score!=null?' · score '+v.score:''}${p.passed?'':' · best of '+p.attempts}`:'no hero on this page'}</span>`;
+    else if(p.status==='error')b=`<span class="badge fail">error</span>`;
+    const img=p.status==='done'?`<img src="/api/books/${s.id}/pages/${p.n}/thumb?v=${p.chosen}-${p.attempts}">`:(p.status==='working'?'drawing…':'waiting');
+    return `<div class=t><span class=n>${p.n}</span>${img}${b}</div>`}).join('');
+}
+function watch(id){ if(es)es.close(); es=new EventSource(`/api/books/${id}/events`); es.onmessage=e=>{const s=JSON.parse(e.data);render(s);if(s.status!=='running'){es.close();loadOld()}}; history.replaceState({},'','?id='+id) }
+async function loadOld(){const l=await api('/api/books');$('#old').innerHTML=l.length?'Your books: '+l.map(b=>`<a href="?id=${b.id}">#${b.id} ${b.story} (${b.status})</a>`).join(''):''}
+$('#go').onclick=async()=>{$('#err').textContent='';const f=$('#photo').files[0];if(!f)return $('#err').textContent='Choose a photo first';
+ try{$('#go').disabled=true;const photo=await shrink(f);const {id}=await api('/api/books',{story:$('#st').value,photo});watch(id)}catch(e){$('#err').textContent=e.message}finally{$('#go').disabled=false}};
+(async()=>{await loadOld();const id=new URLSearchParams(location.search).get('id');if(id){try{render(await api('/api/books/'+id));watch(id)}catch(e){$('#err').textContent=e.message}}})();
+</script>

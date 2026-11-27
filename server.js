@@ -63,6 +63,31 @@ app.get('/api/stories', (_req, res) => res.json(require('./src/stories')));
 const needUser = (req, res, next) => (req.session.uid ? next() : res.status(401).json({ error: 'Not signed in' }));
 app.use('/api/billing', needUser, require('./src/billing'));
 
+// ---- books ----
+const books = require('./src/book');
+const mine = (req, res, next) => (books.owns(+req.params.id, req.session.uid) ? next() : res.status(404).json({ error: 'Not found' }));
+app.post('/api/books', needUser, (req, res, next) => {
+  try {
+    const b64 = String(req.body.photo || '').replace(/^data:[^,]+,/, '');
+    if (!b64) return res.status(400).json({ error: 'Choose a photo first' });
+    res.json({ id: books.create(req.session.uid, req.body.story, Buffer.from(b64, 'base64')) });
+  } catch (e) { next(e); }
+});
+app.get('/api/books', needUser, (req, res) => res.json(books.list(req.session.uid)));
+app.get('/api/books/:id', needUser, mine, (req, res) => res.json(books.getState(+req.params.id)));
+app.get('/api/books/:id/events', needUser, mine, (req, res) => {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  const send = (st) => res.write(`data: ${JSON.stringify(st)}\n\n`);
+  send(books.getState(+req.params.id));
+  const ev = 'book:' + req.params.id, on = (st) => send(st), ka = setInterval(() => res.write(': ping\n\n'), 20000);
+  books.bus.on(ev, on);
+  req.on('close', () => { clearInterval(ka); books.bus.off(ev, on); });
+});
+app.get('/api/books/:id/pages/:n/:which(thumb|image)', needUser, mine, (req, res) => {
+  const b = books.pageImage(+req.params.id, +req.params.n, req.params.which);
+  b ? res.set('Cache-Control', 'private, max-age=86400').type('jpeg').send(b) : res.sendStatus(404);
+});
+
 app.use((err, _req, res, _next) => {
   console.error(err);
   res.status(err.status || 500).json({ error: err.message });

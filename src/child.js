@@ -7,8 +7,9 @@ const stories = require('./stories');
 const bg = require('./backgrounds');
 const { CHARACTERS, STYLE } = require('./characters');
 
-const SHEET_MODEL = process.env.CHILD_SHEET_MODEL || process.env.SHEET_MODEL || 'gpt-image-2';
 const SWAP_MODEL = process.env.FACE_MODEL || 'gpt-image-2.5-flare';
+const SHEET_MODEL = process.env.CHILD_SHEET_MODEL || SWAP_MODEL; // fast model: the sheet is on the critical path of the 60s budget
+const noTrack = () => {};
 const SWAP_QUALITY = process.env.FACE_QUALITY || 'medium';
 const VISION = process.env.VISION_MODEL || 'gpt-4o';
 const PASS_SCORE = Number(process.env.PASS_SCORE || 7), MAX_ATTEMPTS = 3;
@@ -18,13 +19,14 @@ const hero = (storyId) => CHARACTERS.find((c) => c.key === stories.find((s) => s
 const png = (buf, name = 'img.png') => OpenAI.toFile(buf, name, { type: 'image/png' });
 
 // 1. Child sheet from a photo (any common image format).
-async function makeSheet(storyId, photo) {
+async function makeSheet(storyId, photo, track = noTrack) {
   const h = hero(storyId), label = h.label.replace(' (default)', '');
   const photoPng = await sharp(photo).rotate().resize(1024, 1024, { fit: 'inside' }).png().toBuffer();
   const t0 = Date.now();
-  const featuresP = describePerson(photoPng).catch((e) => { console.error('features failed:', e.message); return null; });
+  const featuresP = describePerson(photoPng, track).catch((e) => { console.error('features failed:', e.message); return null; });
   const r = await client().images.edit({ model: SHEET_MODEL, quality: 'medium', size: '1536x1024', image: await png(photoPng, 'photo.png'),
     prompt: `Character reference sheet of ${label}, a child based on the person in Image 1: same face, hair and skin tone as the person. ${label} wears ${h.clothes}. Three poses side by side on a plain light background: front view, three-quarter view, side view. Same child, same face, same clothes in all three.\nStyle: ${STYLE}\nAvoid: any text, letters, labels, watermarks, split panels.` });
+  track('image', SHEET_MODEL, r.usage, null);
   const sheet = Buffer.from(r.data[0].b64_json, 'base64');
   const features = await featuresP;
   const id = Number(db.prepare('INSERT INTO child_sheets (story,photo,sheet,features) VALUES (?,?,?,?)').run(storyId, photoPng, sheet, features && JSON.stringify(features)).lastInsertRowid);
@@ -32,10 +34,11 @@ async function makeSheet(storyId, photo) {
   return id;
 }
 // Distinguishing features of the person, noted once, so every result can be checked against them.
-async function describePerson(photoPng) {
+async function describePerson(photoPng, track = noTrack) {
   const res = await client().chat.completions.create({ model: VISION, response_format: { type: 'json_object' }, messages: [{ role: 'user', content: [
     { type: 'text', text: 'List the distinguishing visible features of the person in this photo that a cartoon version must keep. Reply only with JSON: {"hair":"colour and style","facial_hair":"none, stubble, mustache, beard...","glasses":true,"skin_tone":"...","other":"anything else distinctive (freckles, headwear...)"}' },
     { type: 'image_url', image_url: { url: 'data:image/png;base64,' + photoPng.toString('base64') } }] }] });
+  track('analysis', VISION, res.usage, null);
   return JSON.parse(res.choices[0].message.content);
 }
 const sheetOf = (id) => { const r = db.prepare('SELECT sheet FROM child_sheets WHERE id=?').get(id); return r && r.sheet && Buffer.from(r.sheet); };
@@ -70,19 +73,20 @@ function cropRect(box, W, H) {
 }
 const featherMask = (side) => sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}"><defs><radialGradient id="g"><stop offset="0.72" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient></defs><rect width="${side}" height="${side}" fill="url(#g)"/></svg>`)).png().toBuffer();
 
-async function swapOnce(storyId, n, sheet, img, rect, api) {
+async function swapOnce(storyId, n, sheet, img, rect, api, track, attemptNo) {
   const page = stories.find((s) => s.id === storyId).pages[n - 1];
   const label = hero(storyId).label.replace(' (default)', '');
   const crop = await sharp(img).extract(rect).resize(1024, 1024).png().toBuffer();
   const r = await api.images.edit({ model: SWAP_MODEL, quality: SWAP_QUALITY, size: '1024x1024', image: [await png(crop, 'crop.png'), await png(sheet, 'child.png')],
     prompt: `Image 1 is a close-up crop from a storybook picture showing ${label}. Image 2 is a reference sheet of a child. Redraw Image 1 so that the head, face, ears, neck and hair belong to the child in Image 2, keeping every distinguishing feature of that child (hair, facial hair, glasses, skin tone). Keep exactly the same head angle, direction of gaze and expression (${page.expr}). Keep everything else in Image 1 exactly the same: clothes${storyId === 'red' ? ', the red hood' : ''}, hands, pose, background, lighting and art style. Do not change the framing or add anything.` });
+  track(attemptNo > 1 ? 'retry' : 'image', SWAP_MODEL, r.usage, n);
   const edited = await sharp(Buffer.from(r.data[0].b64_json, 'base64')).resize(rect.width, rect.height).png().toBuffer();
   const soft = await sharp(edited).composite([{ input: await featherMask(rect.width), blend: 'dest-in' }]).png().toBuffer();
   return sharp(img).composite([{ input: soft, left: rect.left, top: rect.top }]).png().toBuffer();
 }
 
 // AI analysis of one result: does the head look like the child (with their features), and is the picture free of defects?
-async function judge(childId, resultPng, rect) {
+async function judge(childId, resultPng, rect, track = noTrack, n = null) {
   const row = db.prepare('SELECT photo,features FROM child_sheets WHERE id=?').get(childId);
   const headCrop = await sharp(resultPng).extract(rect).png().toBuffer();
   const res = await client().chat.completions.create({ model: VISION, response_format: { type: 'json_object' }, messages: [{ role: 'user', content: [
@@ -92,6 +96,7 @@ async function judge(childId, resultPng, rect) {
     { type: 'image_url', image_url: { url: 'data:image/png;base64,' + Buffer.from(row.photo).toString('base64') } },
     { type: 'image_url', image_url: { url: 'data:image/png;base64,' + headCrop.toString('base64') } },
     { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + (await sharp(resultPng).resize(1024).jpeg({ quality: 85 }).toBuffer()).toString('base64') } }] }] });
+  track('analysis', VISION, res.usage, n);
   const j = JSON.parse(res.choices[0].message.content);
   const missing = Array.isArray(j.missing_features) ? j.missing_features : [], defects = Array.isArray(j.defects) ? j.defects : [];
   const score = Math.max(0, Math.min(Number(j.likeness), Number(j.quality)) - missing.length * 2 - defects.length);
@@ -99,15 +104,17 @@ async function judge(childId, resultPng, rect) {
 }
 
 // Head swap with the quality loop: analyse every result, retry on failure up to MAX_ATTEMPTS in total, keep the best.
-async function swapHead(storyId, n, childId, { api = client(), judgeFn = judge } = {}) {
+async function swapHead(storyId, n, childId, { api = client(), judgeFn = judge, track = noTrack, onAttempt = noTrack } = {}) {
   const img = bg.image(storyId, n), sheet = sheetOf(childId), box = headOf(storyId, n);
   if (!img) throw new Error('Page not drawn'); if (!sheet) throw new Error('No child sheet'); if (!box) throw new Error('Find the head box for this page first');
   const meta = await sharp(img).metadata(), rect = cropRect(box, meta.width, meta.height);
   const attempts = []; let best = null;
   for (let i = 1; i <= MAX_ATTEMPTS; i++) {
-    const out = await swapOnce(storyId, n, sheet, img, rect, api);
+    onAttempt(i, 'drawing');
+    const out = await swapOnce(storyId, n, sheet, img, rect, api, track, i);
+    onAttempt(i, 'checking');
     let verdict;
-    try { verdict = await judgeFn(childId, out, rect); } catch (e) { console.error('analysis failed:', e.message); verdict = { score: null, pass: true, unchecked: true, missing: [], defects: [] }; }
+    try { verdict = await judgeFn(childId, out, rect, track, n); } catch (e) { console.error('analysis failed:', e.message); verdict = { score: null, pass: true, unchecked: true, missing: [], defects: [] }; }
     attempts.push({ n: i, ...verdict });
     if (!best || (verdict.score ?? 0) > (best.verdict.score ?? 0)) best = { out, verdict, n: i };
     if (verdict.pass) break;
