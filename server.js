@@ -58,6 +58,19 @@ if (process.env.DEV_LOGIN === '1') {
   });
 }
 
+// Story covers: the default (family portrait) page of each story, shrunk for fast loading.
+const COVER_PAGE = { beanstalk: 20, red: 1 };
+const coverCache = {};
+app.get('/api/covers/:story', async (req, res, next) => {
+  try {
+    const n = COVER_PAGE[req.params.story]; if (!n) return res.sendStatus(404);
+    if (!coverCache[req.params.story]) {
+      const img = require('./src/backgrounds').image(req.params.story, n); if (!img) return res.sendStatus(404);
+      coverCache[req.params.story] = await require('sharp')(img).resize(900).jpeg({ quality: 82 }).toBuffer();
+    }
+    res.set('Cache-Control', 'public, max-age=3600').type('jpeg').send(coverCache[req.params.story]);
+  } catch (e) { next(e); }
+});
 app.get('/api/stories', (_req, res) => res.json(require('./src/stories')));
 
 const needUser = (req, res, next) => (req.session.uid ? next() : res.status(401).json({ error: 'Not signed in' }));
