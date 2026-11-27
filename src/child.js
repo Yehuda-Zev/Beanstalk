@@ -12,6 +12,8 @@ const SHEET_MODEL = process.env.CHILD_SHEET_MODEL || SWAP_MODEL; // fast model: 
 const noTrack = () => {};
 const SWAP_QUALITY = process.env.FACE_QUALITY || 'medium';
 const VISION = process.env.VISION_MODEL || 'gpt-4o';
+const { costMicros } = require('./pricing');
+const PAGE_BUDGET = Number(process.env.PAGE_BUDGET_USD || 0.04) * 1e6;   // max spend per page, all attempts and checks included
 const JUDGE = process.env.JUDGE_MODEL || 'gpt-4o-mini';
 const PASS_SCORE = Number(process.env.PASS_SCORE || 6), MAX_ATTEMPTS = 3;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -113,12 +115,16 @@ async function retry429(fn, tries = 5) {   // rate-limited? wait and try again i
     }
   }
 }
-async function swapHead(storyId, n, childId, { api = client(), judgeFn = judge, track = noTrack, onAttempt = noTrack } = {}) {
+async function swapHead(storyId, n, childId, { api = client(), judgeFn = judge, track: outerTrack = noTrack, onAttempt = noTrack } = {}) {
+  let spent = 0, lastAttempt = 0;
+  const track = (kind, model, usage, page) => { spent += costMicros(kind, usage); return outerTrack(kind, model, usage, page); };
   const img = bg.image(storyId, n), sheet = sheetOf(childId), box = headOf(storyId, n);
   if (!img) throw new Error('Page not drawn'); if (!sheet) throw new Error('No child sheet'); if (!box) throw new Error('Find the head box for this page first');
   const meta = await sharp(img).metadata(), rect = cropRect(box, meta.width, meta.height);
   const attempts = []; let best = null;
   for (let i = 1; i <= MAX_ATTEMPTS; i++) {
+    if (i > 1 && spent + lastAttempt > PAGE_BUDGET) { console.log(`page ${n}: budget reached after ${i - 1} attempt(s), $${(spent / 1e6).toFixed(3)}`); break; }
+    const before = spent;
     onAttempt(i, 'drawing');
     const out = await retry429(() => swapOnce(storyId, n, sheet, img, rect, api, track, i));
     onAttempt(i, 'checking');
@@ -126,6 +132,7 @@ async function swapHead(storyId, n, childId, { api = client(), judgeFn = judge, 
     try { verdict = await judgeFn(childId, out, rect, track, n); } catch (e) { console.error('analysis failed:', e.message); verdict = { score: null, pass: true, unchecked: true, missing: [], defects: [] }; }
     attempts.push({ n: i, ...verdict });
     if (!best || (verdict.score ?? 0) > (best.verdict.score ?? 0)) best = { out, verdict, n: i };
+    lastAttempt = spent - before;
     if (verdict.pass) break;
   }
   return { png: best.out, attempts, chosen: best.n };
