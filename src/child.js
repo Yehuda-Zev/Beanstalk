@@ -128,7 +128,7 @@ async function retry429(fn, tries = 5) {   // rate-limited? wait and try again i
 }
 async function swapHead(storyId, n, childId, { api = client(), judgeFn = judge, track: outerTrack = noTrack, onAttempt = noTrack } = {}) {
   let spent = 0, lastAttempt = 0;
-  const track = (kind, model, usage, page) => { spent += costMicros(kind, usage); return outerTrack(kind, model, usage, page); };
+  const track = (kind, model, usage, page) => { spent += costMicros(kind, usage, model); return outerTrack(kind, model, usage, page); };
   const img = bg.image(storyId, n), sheet = sheetOf(childId), box = headOf(storyId, n);
   if (!img) throw new Error('Page not drawn'); if (!sheet) throw new Error('No child sheet'); if (!box) throw new Error('Find the head box for this page first');
   const meta = await sharp(img).metadata(), rect = cropRect(box, meta.width, meta.height);

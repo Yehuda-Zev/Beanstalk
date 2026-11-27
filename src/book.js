@@ -33,7 +33,7 @@ const setStage = (bookId, stage) => { db.prepare('UPDATE books SET stage=? WHERE
 
 const trackFor = (bookId) => {
   const ins = db.prepare('INSERT INTO api_costs (book_id,page,call_type,cost_micros) VALUES (?,?,?,?)');
-  return (kind, _model, usage, page) => ins.run(bookId, page ?? null, kind, costMicros(kind, usage));
+  return (kind, model, usage, page) => ins.run(bookId, page ?? null, kind, costMicros(kind, usage, model));
 };
 const storyOf = (id) => stories.find((s) => s.id === id);
 function fail(bookId, e) {
