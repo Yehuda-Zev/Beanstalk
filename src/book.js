@@ -8,7 +8,7 @@ const realChild = require('./child');
 const { costMicros } = require('./pricing');
 
 const bus = new EventEmitter(); bus.setMaxListeners(0);
-const CONCURRENCY = Number(process.env.PAGE_CONCURRENCY || 20);
+const CONCURRENCY = Number(process.env.PAGE_CONCURRENCY || 16);
 const jpeg = (png) => sharp(png).jpeg({ quality: 90 }).toBuffer();
 const thumb = (png) => sharp(png).resize(480).jpeg({ quality: 80 }).toBuffer();
 
