@@ -29,7 +29,7 @@ function showBox(){const b=$('#box');if(!box){b.style.display='none';return}b.st
 async function load(){ $('#pageimg').src=`/api/backgrounds/${S()}/${N()}/image?t=${Date.now()}`; box=await (await fetch(`/api/proto/head/${S()}/${N()}`)).json(); showBox(); log('Loaded page '+N()+(box?' (head box saved)':' (no head box yet)')) }
 $('#load').onclick=load;
 $('#mk').onclick=async()=>{const f=$('#photo').files[0];if(!f)return alert('Choose a photo first');log('Making child sheet… (about 30–90s)');
- const photo=await new Promise(r=>{const x=new FileReader();x.onload=()=>r(x.result);x.readAsDataURL(f)});
+ let photo; try{ const bm=await createImageBitmap(f); const k=Math.min(1,1600/Math.max(bm.width,bm.height)); const c=document.createElement('canvas'); c.width=Math.round(bm.width*k); c.height=Math.round(bm.height*k); c.getContext('2d').drawImage(bm,0,0,c.width,c.height); photo=c.toDataURL('image/jpeg',0.9); }catch(e){ return log('Could not read that photo ('+e.message+'). Try a JPG or PNG.') }
  try{const t=Date.now();childId=(await j('/api/proto/child',{story:S(),photo})).id;$('#sheet').src=`/api/proto/child/${childId}/sheet`;log(`Child sheet ${childId} made in ${((Date.now()-t)/1000).toFixed(1)}s`)}catch(e){log('Failed: '+e.message)}};
 $('#auto').onclick=async()=>{log('Finding head…');try{box=await j(`/api/proto/head/${S()}/${N()}`);showBox();log('Found and saved. Drag to correct it if it is off.')}catch(e){log('Failed: '+e.message)}};
 $('#save').onclick=async()=>{if(!box)return;try{await j(`/api/proto/head/${S()}/${N()}`,{box});log('Box saved')}catch(e){log('Failed: '+e.message)}};
