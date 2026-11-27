@@ -83,12 +83,17 @@ app.post('/api/books', needUser, (req, res, next) => {
   try {
     const b64 = String(req.body.photo || '').replace(/^data:[^,]+,/, '');
     if (!b64) return res.status(400).json({ error: 'Choose a photo first' });
-    res.json({ id: books.create(req.session.uid, req.body.story, Buffer.from(b64, 'base64')) });
+    res.json({ id: books.create(req.session.uid, req.body.story, Buffer.from(b64, 'base64'), undefined, req.body.name) });
   } catch (e) { next(e); }
 });
 app.post('/api/books/:id/approve', needUser, mine, (req, res, next) => { try { books.approve(+req.params.id); res.json({ ok: true }); } catch (e) { next(e); } });
 app.post('/api/books/:id/redo-sheet', needUser, mine, (req, res, next) => { try { books.redoSheet(+req.params.id); res.json({ ok: true }); } catch (e) { next(e); } });
 app.get('/api/books/:id/sheet', needUser, mine, (req, res) => { const b = books.sheetImage(+req.params.id); b ? res.set('Cache-Control', 'no-store').type('png').send(b) : res.sendStatus(404); });
+app.get('/api/books/:id/pdf', needUser, mine, (req, res) => {
+  const b = books.pdfOf(+req.params.id); if (!b) return res.sendStatus(404);
+  const st = books.getState(+req.params.id);
+  res.set('Content-Disposition', `attachment; filename="${(require('./src/stories').find((x) => x.id === st.story) || {}).title || 'storybook'}.pdf"`).type('pdf').send(b);
+});
 app.get('/api/books', needUser, (req, res) => res.json(books.list(req.session.uid)));
 app.get('/api/books/:id', needUser, mine, (req, res) => res.json(books.getState(+req.params.id)));
 app.get('/api/books/:id/events', needUser, mine, (req, res) => {

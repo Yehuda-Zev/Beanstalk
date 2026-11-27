@@ -1,0 +1,66 @@
+// Builds the finished book as a PDF: 20 picture pages with the story text on a soft panel in the chosen band, then an "About Me" page.
+// Pages are 11 x 7.33 in (3:2, like the pictures). Pictures are enlarged with a plain (non-AI) resampling filter here, not in storage.
+const PDFDocument = require('pdfkit');
+const sharp = require('sharp');
+const { ZONES } = require('./template');
+
+const PW = 792, PH = 528;                                 // points
+const PDF_WIDTH = Number(process.env.PDF_WIDTH || 2400);  // pixel width pictures are enlarged to
+const INK = '#2b2a33', BLUE = '#26395f', GOLD = '#c8923a', PAPER = '#fbf5e6';
+
+const enlarge = (jpg) => sharp(jpg).resize({ width: PDF_WIDTH, kernel: 'lanczos3' }).sharpen({ sigma: 0.6 }).jpeg({ quality: 86 }).toBuffer();
+
+// Largest font size (<= max) at which the text fits the box.
+function fit(doc, text, w, h, max = 28, min = 12) {
+  for (let s = max; s > min; s -= 1) { doc.fontSize(s); if (doc.heightOfString(text, { width: w, lineGap: 3 }) <= h) return s; }
+  return min;
+}
+function textPanel(doc, text, zone) {
+  const z = ZONES[zone] || ZONES.bottom, pad = 16;
+  const x = z.x * PW, y = z.y * PH, w = z.w * PW, h = z.h * PH;
+  doc.save().fillOpacity(0.88).roundedRect(x, y, w, h, 14).fill('#fffaf0').restore();
+  doc.save().strokeOpacity(0.5).lineWidth(1).roundedRect(x, y, w, h, 14).stroke(GOLD).restore();
+  doc.fillColor(INK).font('Times-Roman');
+  const size = fit(doc, text, w - 2 * pad, h - 2 * pad);
+  doc.fontSize(size);
+  const th = doc.heightOfString(text, { width: w - 2 * pad, lineGap: 3 });
+  doc.text(text, x + pad, y + pad + Math.max(0, (h - 2 * pad - th) / 2), { width: w - 2 * pad, align: 'center', lineGap: 3 });
+}
+function aboutPage(doc, { title, name, face }) {
+  doc.addPage({ size: [PW, PH], margin: 0 });
+  doc.rect(0, 0, PW, PH).fill(PAPER);
+  doc.rect(18, 18, PW - 36, PH - 36).lineWidth(2).stroke(GOLD);
+  doc.fillColor(BLUE).font('Times-Bold').fontSize(40).text('About Me', 0, 48, { width: PW, align: 'center' });
+  if (face) { doc.save().circle(190, 290, 110).clip().image(face, 80, 180, { width: 220, height: 220, fit: [220, 220], align: 'center', valign: 'center' }).restore(); }
+  doc.circle(190, 290, 110).lineWidth(4).stroke(GOLD);
+  const x = 350, w = 380;
+  const field = (label, value, y) => {
+    doc.fillColor('#6f6a5d').font('Times-Roman').fontSize(15).text(label, x, y, { width: w });
+    doc.moveTo(x, y + 52).lineTo(x + w, y + 52).lineWidth(1).stroke('#9a8f73');
+    if (value) doc.fillColor(BLUE).font('Times-Bold').fontSize(22).text(value, x + 4, y + 22, { width: w - 8, height: 28, ellipsis: true });
+  };
+  field('My name is', name || '', 118);
+  field('I was the hero of', title, 183);
+  field('My favorite color is', '', 248);
+  field('My favorite part of the story was', '', 313);
+  field('My age is', '', 378);
+  doc.fillColor('#6f6a5d').font('Times-Italic').fontSize(13).text('Made with Storybook', 0, PH - 56, { width: PW, align: 'center' });
+}
+
+// pages: [{ n, image(JPEG buffer) }], zones: { n: 'top'|'middle'|'bottom' } -> Buffer (PDF)
+async function build({ story, pages, zones = {}, name = '', face = null }) {
+  const doc = new PDFDocument({ size: [PW, PH], margin: 0, autoFirstPage: false, info: { Title: story.title, Author: 'Storybook' } });
+  const chunks = []; doc.on('data', (c) => chunks.push(c));
+  const done = new Promise((res, rej) => { doc.on('end', () => res(Buffer.concat(chunks))); doc.on('error', rej); });
+  const big = await Promise.all(pages.map((p) => enlarge(p.image)));   // enlarged in parallel
+  pages.forEach((p, i) => {
+    doc.addPage({ size: [PW, PH], margin: 0 });
+    doc.image(big[i], 0, 0, { width: PW, height: PH });
+    const sp = story.pages.find((x) => x.n === p.n);
+    if (sp && sp.text) textPanel(doc, sp.text, zones[p.n] || sp.zone);
+  });
+  aboutPage(doc, { title: story.title, name, face });
+  doc.end();
+  return done;
+}
+module.exports = { build };

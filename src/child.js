@@ -149,4 +149,4 @@ async function swapHead(storyId, n, childId, { api = client(), judgeFn = judge, 
   }
   return { png: best.out, attempts, chosen: best.n };
 }
-module.exports = { makeSheet, sheetOf, detectHead, saveHead, headOf, swapHead, cropRect };
+module.exports = { faceOf, makeSheet, sheetOf, detectHead, saveHead, headOf, swapHead, cropRect };

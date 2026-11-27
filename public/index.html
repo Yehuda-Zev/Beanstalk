@@ -15,14 +15,17 @@
  <div class="panel upload">
   <label class=drop id=drop for=photo>Add photo</label>
   <input type=file id=photo accept="image/*" class=hidden>
-  <div><button class=go id=go>Make my book</button> <span class=err id=err></span>
-   <p class=hint id=hint>Use a clear, front-facing photo of a boy.</p></div>
+  <div><input id=name maxlength=40 placeholder="Child's name (optional, for the About Me page)" style="font:16px Georgia,serif;padding:.55rem .9rem;border:1px solid var(--line);border-radius:999px;width:min(22rem,100%);background:#fff;margin-bottom:.6rem"><br>
+   <button class=go id=go>Make my book</button> <span class=err id=err></span>
+   <p class=hint id=hint>Use a clear, front-facing photo of a boy.</p>
+   <p class=hint id=price></p></div>
  </div>
 
  <div id=prog class=hidden><div class=step>3 · Your book</div><div class=panel>
-  <div><span class=stage id=stage></span> <span id=pct></span></div><div id=bar><div id=fill></div></div><div class=info id=info></div></div></div>
+  <div><span class=stage id=stage></span> <span id=pct></span></div><div id=bar><div id=fill></div></div><div class=info id=info></div><p><a class="go" id=dl style="display:none;text-decoration:none;display:none">Download PDF</a></p></div></div>
  <div id=review class="hidden"><div class="panel review"><h2>Does this look like your child?</h2>
-  <img id=sheetimg alt="Character sheet"><div><button class=go id=yes>Yes, make the book</button> <button class=sec id=no>No, draw the character again</button></div></div></div>
+  <img id=sheetimg alt="Character sheet"><div><button class=go id=yes>Yes, make the book · $0.99</button> <button class=sec id=no>No, draw the character again</button></div>
+  <p class=err id=payerr></p><p class=hint>$0.99 is taken from your wallet when you say yes. If the book can't be made, it is returned.</p></div></div>
  <div id=grid></div>
 
  <div id=oldbox class=hidden><div class=step>Your books</div><div class=books id=old></div></div>
@@ -42,6 +45,8 @@ function render(s){
   if(sh&&window.lastSt!=='sheeting'){$('#fill').style.transition='none';$('#fill').style.width='0%';void $('#fill').offsetWidth}window.lastSt=s.status;
   $('#pct').textContent=sh?'':s.percent+'%';$('#fill').style.transition=sh?'width 30s ease-out':'width .4s';$('#fill').style.width=(sh?25:s.percent)+'%';
   $('#fill').style.background=s.status==='failed'?'var(--bad)':'';
+  const dl=$('#dl');if(s.has_pdf){dl.href=`/api/books/${s.id}/pdf`;dl.style.display='inline-block';dl.className='go';dl.style.padding='.7rem 1.5rem';dl.style.borderRadius='999px';dl.style.background='var(--forest)';dl.style.color='#fff';dl.style.font='600 16px system-ui,sans-serif'}else dl.style.display='none';
+  loadBalance();
   $('#info').textContent=(s.seconds?`finished in ${s.seconds}s · `:'')+`${s.done} of ${s.total} pages · ${s.api_calls} API calls · est. cost $${(s.cost_micros/1e6).toFixed(2)}`+(s.cost_by&&s.cost_by.length?' ('+s.cost_by.map(x=>`${x.n}× ${x.t} $${(x.c/1e6).toFixed(2)}`).join(', ')+')':'');
   $('#grid').innerHTML=s.pages.map(p=>{const v=Array.isArray(p.verdict)?p.verdict.find(a=>a.n===p.chosen):null;
     let b='';if(p.status==='working')b=`<span class=badge>${p.attempts?`attempt ${p.attempts} of 3 · ${p.verdict&&p.verdict.phase==='checking'?'checking':'drawing'}`:'starting'}</span>`;
@@ -52,15 +57,16 @@ function render(s){
 }
 function watch(id){if(es)es.close();es=new EventSource(`/api/books/${id}/events`);es.onmessage=e=>{const s=JSON.parse(e.data);render(s);if(s.status==='done'||s.status==='failed'){es.close();loadOld()}};history.replaceState({},'','?id='+id)}
 const TITLE={beanstalk:'Jack and the Beanstalk',red:'Little Red Riding Hood'};
-async function loadOld(){const l=await api('/api/books');hide('#oldbox',!l.length);$('#old').innerHTML=l.map(b=>`<a href="?id=${b.id}">${TITLE[b.story]||b.story} · ${b.status}</a>`).join('')}
-async function loadBalance(){try{const m=await api('/api/billing/me');$('#wallet').textContent='Wallet · $'+(m.balance_cents/100).toFixed(2)}catch{}}
+async function loadOld(){const l=await api('/api/books');window.lastBooks=l;hide('#oldbox',!l.length);$('#old').innerHTML=l.map(b=>`<a href="?id=${b.id}">${TITLE[b.story]||b.story} · ${b.status}</a>`).join('')}
+async function loadBalance(){try{const m=await api('/api/billing/me');$('#wallet').textContent='Wallet · $'+(m.balance_cents/100).toFixed(2);
+ $('#price').textContent=`Price: $${(m.price_cents/100).toFixed(2)} per book`+(m.avg_cost_micros?` · average cost to make one: $${(m.avg_cost_micros/1e6).toFixed(2)} (from ${m.avg_cost_books} book${m.avg_cost_books>1?'s':''})`:'')}catch{}}
 $('#go').onclick=async()=>{$('#err').textContent='';const f=$('#photo').files[0];if(!f)return $('#err').textContent='Choose a photo first';
- try{$('#go').disabled=true;const photo=await shrink(f);const {id}=await api('/api/books',{story,photo});watch(id)}catch(e){$('#err').textContent=e.message}finally{$('#go').disabled=false}};
-$('#yes').onclick=()=>api(`/api/books/${curBook}/approve`,{}).catch(e=>alert(e.message));
+ try{$('#go').disabled=true;const photo=await shrink(f);const {id}=await api('/api/books',{story,photo,name:$('#name').value});watch(id)}catch(e){$('#err').textContent=e.message}finally{$('#go').disabled=false}};
+$('#yes').onclick=()=>{$('#payerr').innerHTML='';api(`/api/books/${curBook}/approve`,{}).catch(e=>{$('#payerr').innerHTML=/Insufficient/.test(e.message)?'Your wallet needs at least $0.99. <a href="/wallet.html">Add funds</a> (test mode: no real money), then come back and press the button again.':e.message})};
 $('#no').onclick=()=>api(`/api/books/${curBook}/redo-sheet`,{}).catch(e=>alert(e.message));
 (async()=>{
  const q=new URLSearchParams(location.search);
  if(q.get('funded')){await api('/api/billing/confirm',{session_id:q.get('funded')}).catch(e=>alert(e.message));return location.replace('/wallet.html')}
  await Promise.all([loadOld(),loadBalance()]);
- const id=q.get('id');if(id){try{render(await api('/api/books/'+id));watch(id)}catch(e){$('#err').textContent=e.message}}})();
+ const id=q.get('id')||(window.lastBooks[0]&&window.lastBooks[0].status==='review'?window.lastBooks[0].id:null);if(id){try{render(await api('/api/books/'+id));watch(id)}catch(e){$('#err').textContent=e.message}}})();
 </script>

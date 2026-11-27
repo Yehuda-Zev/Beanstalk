@@ -11,7 +11,8 @@ const FUND_OPTIONS = [500, 1000, 2000];
 
 r.get('/me', (req, res) => {
   const u = db.prepare('SELECT id,email,name,balance_cents FROM users WHERE id=?').get(req.session.uid);
-  res.json({ ...u, price_cents: ledger.PRICE_CENTS, fund_options: FUND_OPTIONS });
+  const avg = db.prepare("SELECT AVG(c) a, COUNT(*) n FROM (SELECT SUM(cost_micros) c FROM api_costs WHERE book_id IN (SELECT id FROM books WHERE status='done') GROUP BY book_id)").get();
+  res.json({ ...u, price_cents: ledger.PRICE_CENTS, fund_options: FUND_OPTIONS, avg_cost_micros: avg.a ? Math.round(avg.a) : null, avg_cost_books: avg.n });
 });
 
 r.post('/checkout', async (req, res, next) => {
