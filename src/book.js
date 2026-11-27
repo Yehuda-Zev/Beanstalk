@@ -13,7 +13,7 @@ const jpeg = (png) => sharp(png).jpeg({ quality: 90 }).toBuffer();
 const thumb = (png) => sharp(png).resize(480).jpeg({ quality: 80 }).toBuffer();
 
 // A server restart kills any run in progress; say so instead of leaving it "running" forever.
-db.prepare("UPDATE books SET status='failed', error='The server restarted while this book was being made.' WHERE status='running'").run();
+db.prepare("UPDATE books SET status='failed', error='The server restarted while this book was being made.' WHERE status IN ('running','sheeting')").run();
 
 function getState(bookId) {
   const b = db.prepare('SELECT id,user_id,story,status,stage,error,started_at,finished_at,created_at FROM books WHERE id=?').get(bookId);
@@ -21,38 +21,58 @@ function getState(bookId) {
   const pages = db.prepare('SELECT page n,status,attempts,chosen_attempt chosen,passed,verdict FROM page_images WHERE book_id=? ORDER BY page').all(bookId)
     .map((p) => ({ ...p, passed: p.passed == null ? null : !!p.passed, verdict: p.verdict ? JSON.parse(p.verdict) : null }));
   const done = pages.filter((p) => p.status === 'done').length;
-  const percent = b.status === 'done' ? 100 : b.status === 'failed' ? Math.max(5, 15 + Math.round(80 * done / (pages.length || 1))) : (b.stage || '').startsWith('Studying') ? 8 : 15 + Math.round(80 * done / (pages.length || 1));
+  const pageShare = Math.round(95 * done / (pages.length || 1));
+  const percent = b.status === 'done' ? 100 : b.status === 'sheeting' ? 30 : b.status === 'review' ? 0 : Math.max(2, pageShare);
+  const seconds = b.started_at && b.finished_at ? Math.round((Date.parse(b.finished_at + 'Z') - Date.parse(b.started_at + 'Z')) / 1000) : null;
   const cost = db.prepare('SELECT COALESCE(SUM(cost_micros),0) c, COUNT(*) n FROM api_costs WHERE book_id=?').get(bookId);
-  return { ...b, pages, done, total: pages.length, percent, cost_micros: cost.c, api_calls: cost.n };
+  return { ...b, pages, done, total: pages.length, percent, seconds, cost_micros: cost.c, api_calls: cost.n };
 }
 const publish = (bookId) => { const s = getState(bookId); if (s) bus.emit('book:' + bookId, s); };
 const setStage = (bookId, stage) => { db.prepare('UPDATE books SET stage=? WHERE id=?').run(stage, bookId); publish(bookId); };
 
-function create(userId, storyId, photo, deps) {
-  const story = stories.find((s) => s.id === storyId);
-  if (!story) throw Object.assign(new Error('Unknown story'), { status: 400 });
-  const bookId = Number(db.prepare("INSERT INTO books (user_id,story,status,stage,started_at) VALUES (?,?,'running','Starting',datetime('now'))").run(userId, storyId).lastInsertRowid);
-  const ins = db.prepare("INSERT INTO page_images (book_id,page,status,attempts) VALUES (?,?,'pending',0)");
-  for (const p of story.pages) ins.run(bookId, p.n);
-  setImmediate(() => run(bookId, story, photo, deps).catch((e) => fail(bookId, e)));
-  return bookId;
-}
+const trackFor = (bookId) => {
+  const ins = db.prepare('INSERT INTO api_costs (book_id,page,call_type,cost_micros) VALUES (?,?,?,?)');
+  return (kind, _model, usage, page) => ins.run(bookId, page ?? null, kind, costMicros(kind, usage));
+};
+const storyOf = (id) => stories.find((s) => s.id === id);
 function fail(bookId, e) {
   console.error(`book ${bookId} failed:`, e);
   db.prepare("UPDATE books SET status='failed', error=?, finished_at=datetime('now') WHERE id=?").run(String(e.message || e).slice(0, 500), bookId);
   publish(bookId);
 }
 
-async function run(bookId, story, photo, { child = realChild } = {}) {
-  const t0 = Date.now();
-  const costInsert = db.prepare('INSERT INTO api_costs (book_id,page,call_type,cost_micros) VALUES (?,?,?,?)');
-  const track = (kind, _model, usage, page) => costInsert.run(bookId, page ?? null, kind, costMicros(kind, usage));
+// Phase 1: draw the child's character sheet, then wait for the user to approve it.
+function create(userId, storyId, photo, deps) {
+  const story = storyOf(storyId);
+  if (!story) throw Object.assign(new Error('Unknown story'), { status: 400 });
+  const bookId = Number(db.prepare("INSERT INTO books (user_id,story,status,stage) VALUES (?,?,'sheeting','Studying the photo and drawing the character')").run(userId, storyId).lastInsertRowid);
+  const ins = db.prepare("INSERT INTO page_images (book_id,page,status,attempts) VALUES (?,?,'pending',0)");
+  for (const p of story.pages) ins.run(bookId, p.n);
+  setImmediate(() => sheetPhase(bookId, story, photo, deps).catch((e) => fail(bookId, e)));
+  return bookId;
+}
+async function sheetPhase(bookId, story, photo, { child = realChild } = {}) {
+  const childId = await child.makeSheet(story.id, photo, trackFor(bookId));
+  db.prepare("UPDATE books SET child_sheet_id=?, status='review', stage='Does this look like your child?' WHERE id=?").run(childId, bookId);
+  publish(bookId);
+}
+function redoSheet(bookId, deps) {
+  const b = db.prepare('SELECT story,status,child_sheet_id FROM books WHERE id=?').get(bookId);
+  if (!b || b.status !== 'review') throw Object.assign(new Error('Nothing to redraw'), { status: 400 });
+  const photo = Buffer.from(db.prepare('SELECT photo FROM child_sheets WHERE id=?').get(b.child_sheet_id).photo);
+  db.prepare("UPDATE books SET status='sheeting', stage='Drawing the character again' WHERE id=?").run(bookId); publish(bookId);
+  setImmediate(() => sheetPhase(bookId, storyOf(b.story), photo, deps).catch((e) => fail(bookId, e)));
+}
 
-  setStage(bookId, 'Studying the photo and drawing the character');
-  const childId = await child.makeSheet(story.id, photo, track);
-  db.prepare('UPDATE books SET child_sheet_id=? WHERE id=?').run(childId, bookId);
-
-  setStage(bookId, 'Putting the child into the pages');
+// Phase 2 (after the user says yes): all pages in parallel. The 60-second clock starts here.
+function approve(bookId, deps) {
+  const b = db.prepare('SELECT story,status,child_sheet_id FROM books WHERE id=?').get(bookId);
+  if (!b || b.status !== 'review') throw Object.assign(new Error('Nothing to approve'), { status: 400 });
+  db.prepare("UPDATE books SET status='running', stage='Putting the child into the pages', started_at=datetime('now') WHERE id=?").run(bookId); publish(bookId);
+  setImmediate(() => pagesPhase(bookId, storyOf(b.story), b.child_sheet_id, deps).catch((e) => fail(bookId, e)));
+}
+async function pagesPhase(bookId, story, childId, { child = realChild } = {}) {
+  const t0 = Date.now(), track = trackFor(bookId);
   const setPage = (n, fields) => {
     const keys = Object.keys(fields);
     db.prepare(`UPDATE page_images SET ${keys.map((k) => k + '=?').join(',')} WHERE book_id=? AND page=?`).run(...keys.map((k) => fields[k]), bookId, n);
@@ -76,18 +96,17 @@ async function run(bookId, story, photo, { child = realChild } = {}) {
       setPage(n, { status: 'error', verdict: JSON.stringify({ error: e.message }) });
     }
   };
-  // simple pool: at most CONCURRENCY pages at once
-  const queue = [...story.pages];
+  const queue = [...story.pages];   // simple pool: at most CONCURRENCY pages at once
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => { while (queue.length) await doPage(queue.shift()); }));
-
   const bad = db.prepare("SELECT COUNT(*) c FROM page_images WHERE book_id=? AND status!='done'").get(bookId).c;
   if (bad) throw new Error(`${bad} page(s) could not be made. Try again.`);
   db.prepare("UPDATE books SET status='done', stage='Done', finished_at=datetime('now') WHERE id=?").run(bookId);
   console.log(`book ${bookId} done in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
   publish(bookId);
 }
+const sheetImage = (bookId) => { const b = db.prepare('SELECT child_sheet_id FROM books WHERE id=?').get(bookId); return b && b.child_sheet_id ? realChild.sheetOf(b.child_sheet_id) : null; };
 
 const owns = (bookId, userId) => { const r = db.prepare('SELECT user_id FROM books WHERE id=?').get(bookId); return !!r && r.user_id === userId; };
 const list = (userId) => db.prepare('SELECT id,story,status,stage,created_at FROM books WHERE user_id=? ORDER BY id DESC LIMIT 30').all(userId);
 const pageImage = (bookId, n, which) => { const r = db.prepare(`SELECT ${which === 'thumb' ? 'thumb' : 'image'} AS b FROM page_images WHERE book_id=? AND page=?`).get(bookId, n); return r && r.b && Buffer.from(r.b); };
-module.exports = { create, getState, owns, list, pageImage, bus };
+module.exports = { create, approve, redoSheet, sheetImage, getState, owns, list, pageImage, bus };
