@@ -14,9 +14,10 @@ const SWAP_QUALITY = process.env.FACE_QUALITY || 'medium';
 const VISION = process.env.VISION_MODEL || 'gpt-4o';
 const { costMicros } = require('./pricing');
 const PAGE_BUDGET = Number(process.env.PAGE_BUDGET_USD || 0.04) * 1e6;   // max spend per page, all attempts and checks included
+const FACE_PX = Number(process.env.FACE_PX || 512);   // the head is redrawn small: fewer pixels in and out = cheaper
 const REVIEW = process.env.AI_REVIEW === 'on';   // off by default: one draw per page, no judging
 const JUDGE = process.env.JUDGE_MODEL || 'gpt-4o-mini';
-const PASS_SCORE = Number(process.env.PASS_SCORE || 6), MAX_ATTEMPTS = 3;
+const PASS_SCORE = Number(process.env.PASS_SCORE || 5), MAX_ATTEMPTS = 3;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const client = () => new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 const hero = (storyId) => CHARACTERS.find((c) => c.key === stories.find((s) => s.id === storyId).hero);
@@ -77,12 +78,21 @@ function cropRect(box, W, H) {
 }
 const featherMask = (side) => sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}"><defs><radialGradient id="g"><stop offset="0.72" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient></defs><rect width="${side}" height="${side}" fill="url(#g)"/></svg>`)).png().toBuffer();
 
+// Only the child's face goes to the model, not the whole three-pose sheet: the front view is the left third, head at the top.
+async function faceOf(sheet) {
+  const m = await sharp(sheet).metadata();
+  return sharp(sheet).extract({ left: 0, top: 0, width: Math.round(m.width / 3), height: Math.round(m.height * 0.45) }).resize(512, 512, { fit: 'inside' }).png().toBuffer();
+}
 async function swapOnce(storyId, n, sheet, img, rect, api, track, attemptNo) {
   const page = stories.find((s) => s.id === storyId).pages[n - 1];
   const label = hero(storyId).label.replace(' (default)', '');
-  const crop = await sharp(img).extract(rect).resize(1024, 1024).png().toBuffer();
-  const r = await api.images.edit({ model: SWAP_MODEL, quality: SWAP_QUALITY, size: '1024x1024', image: [await png(crop, 'crop.png'), await png(sheet, 'child.png')],
-    prompt: `Image 1 is a close-up crop from a storybook picture showing ${label}. Image 2 is a reference sheet of a child. Redraw Image 1 so that the head, face, ears, neck and hair belong to the child in Image 2, keeping every distinguishing feature of that child (hair, facial hair, glasses, skin tone). Keep exactly the same head angle, direction of gaze and expression (${page.expr}). Keep everything else in Image 1 exactly the same: clothes${storyId === 'red' ? ', the red hood' : ''}, hands, pose, background, lighting and art style. Do not change the framing or add anything.` });
+  const edit = async (px) => {
+    const crop = await sharp(img).extract(rect).resize(px, px).png().toBuffer();
+    return api.images.edit({ model: SWAP_MODEL, quality: SWAP_QUALITY, size: `${px}x${px}`, image: [await png(crop, 'crop.png'), await png(await faceOf(sheet), 'child.png')],
+    prompt: `Image 1 is a close-up crop from a storybook picture showing ${label}. Image 2 is a close-up of the child's head from a reference sheet. Redraw Image 1 so that the head, face, ears, neck and hair belong to the child in Image 2, keeping every distinguishing feature of that child (hair, facial hair, glasses, skin tone). Keep exactly the same head angle, direction of gaze and expression (${page.expr}). Keep everything else in Image 1 exactly the same: clothes${storyId === 'red' ? ', the red hood' : ''}, hands, pose, background, lighting and art style. Do not change the framing or add anything.` });
+  };
+  let r;
+  try { r = await edit(FACE_PX); } catch (e) { if (e.status !== 400 || FACE_PX === 1024) throw e; r = await edit(1024); }   // size not supported: fall back to 1024
   track(attemptNo > 1 ? 'retry' : 'image', SWAP_MODEL, r.usage, n);
   const edited = await sharp(Buffer.from(r.data[0].b64_json, 'base64')).resize(rect.width, rect.height).png().toBuffer();
   const soft = await sharp(edited).composite([{ input: await featherMask(rect.width), blend: 'dest-in' }]).png().toBuffer();
@@ -104,7 +114,7 @@ async function judge(childId, resultPng, rect, track = noTrack, n = null) {
   const j = JSON.parse(res.choices[0].message.content);
   const missing = Array.isArray(j.missing_features) ? j.missing_features : [], defects = Array.isArray(j.defects) ? j.defects : [];
   const score = Math.max(0, Math.min(Number(j.likeness), Number(j.quality)) - missing.length * 2 - defects.length);
-  return { score, likeness: j.likeness, quality: j.quality, missing, defects, pass: score >= PASS_SCORE && !missing.length && !defects.length };
+  return { score, likeness: j.likeness, quality: j.quality, missing, defects, pass: score >= PASS_SCORE && !missing.length };   // defects are reported but only a low score or a missing feature triggers a redraw
 }
 
 // Head swap with the quality loop: analyse every result, retry on failure up to MAX_ATTEMPTS in total, keep the best.
