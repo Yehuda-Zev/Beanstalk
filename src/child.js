@@ -14,6 +14,7 @@ const SWAP_QUALITY = process.env.FACE_QUALITY || 'medium';
 const VISION = process.env.VISION_MODEL || 'gpt-4o';
 const { costMicros } = require('./pricing');
 const PAGE_BUDGET = Number(process.env.PAGE_BUDGET_USD || 0.04) * 1e6;   // max spend per page, all attempts and checks included
+const REVIEW = process.env.AI_REVIEW === 'on';   // off by default: one draw per page, no judging
 const JUDGE = process.env.JUDGE_MODEL || 'gpt-4o-mini';
 const PASS_SCORE = Number(process.env.PASS_SCORE || 6), MAX_ATTEMPTS = 3;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -127,9 +128,10 @@ async function swapHead(storyId, n, childId, { api = client(), judgeFn = judge, 
     const before = spent;
     onAttempt(i, 'drawing');
     const out = await retry429(() => swapOnce(storyId, n, sheet, img, rect, api, track, i));
-    onAttempt(i, 'checking');
+    if (REVIEW) onAttempt(i, 'checking');
     let verdict;
-    try { verdict = await judgeFn(childId, out, rect, track, n); } catch (e) { console.error('analysis failed:', e.message); verdict = { score: null, pass: true, unchecked: true, missing: [], defects: [] }; }
+    if (!REVIEW) verdict = { score: null, pass: true, unchecked: true, missing: [], defects: [] };
+    else try { verdict = await judgeFn(childId, out, rect, track, n); } catch (e) { console.error('analysis failed:', e.message); verdict = { score: null, pass: true, unchecked: true, missing: [], defects: [] }; }
     attempts.push({ n: i, ...verdict });
     if (!best || (verdict.score ?? 0) > (best.verdict.score ?? 0)) best = { out, verdict, n: i };
     lastAttempt = spent - before;
