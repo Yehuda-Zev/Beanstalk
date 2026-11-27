@@ -6,7 +6,7 @@ const NO_TEXT = 'Avoid: any text, letters, labels, watermarks, split panels.';
 
 const CHARACTERS = [
   // ---- Jack and the Beanstalk ----
-  { key: 'jack', story: 'beanstalk', hero: true, label: 'Jack (default)',
+  { key: 'jack', story: 'beanstalk', hero: true, clothes: 'a brown vest over a white shirt, green trousers, and brown boots', label: 'Jack (default)',
     desc: 'a boy of about ten with a plain, ordinary face, short neat brown hair, no glasses, no beard, light skin. Jack wears a brown vest over a white shirt, green trousers, and brown boots.' },
   { key: 'mother', story: 'beanstalk', label: "Jack's mother",
     desc: 'a kind, tired woman in her 40s with brown hair in a bun, a patched green apron over a faded blue dress, gentle face. About as tall as Jack, her head level with his.' },
@@ -24,7 +24,7 @@ const CHARACTERS = [
     desc: 'a golden harp with carved scrolls and gold strings. Waist-high to Jack.' },
 
   // ---- Little Red Riding Hood ----
-  { key: 'red', story: 'red', hero: true, label: 'Little Red (default)',
+  { key: 'red', story: 'red', hero: true, clothes: 'a bright red hooded cape over a cream blouse, a brown skirt, and brown boots', label: 'Little Red (default)',
     desc: 'a girl of about ten with a plain, ordinary face, short neat brown hair, light skin. Red wears a bright red hooded cape over a cream blouse, a brown skirt, and brown boots, and carries a small wicker basket.' },
   { key: 'redMother', story: 'red', label: "Red's mother",
     desc: "a warm, kind woman in her 30s with brown hair tied back under a cream kerchief, a green dress with a white apron. Her head is about a head higher than Red's." },

@@ -4,7 +4,7 @@ const session = require('express-session');
 const db = require('./src/db');
 
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: '25mb' }));
 app.use(session({ secret: process.env.SESSION_SECRET || 'dev-only', resave: false, saveUninitialized: false, cookie: { sameSite: 'lax' } }));
 app.use(express.static('public'));
 
@@ -36,6 +36,19 @@ if (process.env.DEV_LOGIN === '1') {
   });
   app.post('/api/backgrounds/:story/:n/zone', (req, res, next) => {
     try { bg.setZone(req.params.story, +req.params.n, req.body.zone || null); res.json({ ok: true }); } catch (e) { next(e); }
+  });
+  // ---- one-page prototype: child sheet, head box, head swap ----
+  const child = require('./src/child');
+  app.post('/api/proto/child', async (req, res, next) => {
+    try { const b64 = String(req.body.photo || '').replace(/^data:[^,]+,/, ''); res.json({ id: await child.makeSheet(req.body.story, Buffer.from(b64, 'base64')) }); } catch (e) { next(e); }
+  });
+  app.get('/api/proto/child/:id/sheet', (req, res) => { const b = child.sheetOf(+req.params.id); b ? res.type('png').send(b) : res.sendStatus(404); });
+  app.get('/api/proto/head/:story/:n', (req, res) => res.json(child.headOf(req.params.story, +req.params.n)));
+  app.post('/api/proto/head/:story/:n', async (req, res, next) => {
+    try { const box = req.body.box || await child.detectHead(req.params.story, +req.params.n); child.saveHead(req.params.story, +req.params.n, box); res.json(box); } catch (e) { next(e); }
+  });
+  app.post('/api/proto/swap', async (req, res, next) => {
+    try { const t0 = Date.now(); const out = await child.swapHead(req.body.story, +req.body.n, +req.body.childId); res.set('X-Seconds', ((Date.now() - t0) / 1000).toFixed(1)).type('png').send(out); } catch (e) { next(e); }
   });
   app.post('/api/sheets/:key/redraw', async (req, res, next) => {
     try { await sheets.draw(req.params.key, req.body.description); res.json({ ok: true }); } catch (e) { next(e); }

@@ -1,0 +1,76 @@
+// The child's likeness: a character sheet made from their photo, and a head swap that puts the child's
+// head, face and hair onto the stand-in hero (Jack / Red) on an approved background, leaving the rest untouched.
+const OpenAI = require('openai');
+const sharp = require('sharp');
+const db = require('./db');
+const stories = require('./stories');
+const bg = require('./backgrounds');
+const { CHARACTERS, STYLE } = require('./characters');
+
+const SHEET_MODEL = process.env.CHILD_SHEET_MODEL || process.env.SHEET_MODEL || 'gpt-image-2';
+const SWAP_MODEL = process.env.FACE_MODEL || 'gpt-image-2.5-flare';
+const SWAP_QUALITY = process.env.FACE_QUALITY || 'medium';
+const VISION = process.env.VISION_MODEL || 'gpt-4o';
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const client = () => new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+const hero = (storyId) => CHARACTERS.find((c) => c.key === stories.find((s) => s.id === storyId).hero);
+const png = (buf, name = 'img.png') => OpenAI.toFile(buf, name, { type: 'image/png' });
+
+// 1. Child sheet from a photo (any common image format).
+async function makeSheet(storyId, photo) {
+  const h = hero(storyId), label = h.label.replace(' (default)', '');
+  const photoPng = await sharp(photo).rotate().resize(1024, 1024, { fit: 'inside' }).png().toBuffer();
+  const t0 = Date.now();
+  const r = await client().images.edit({ model: SHEET_MODEL, quality: 'medium', size: '1536x1024', image: await png(photoPng, 'photo.png'),
+    prompt: `Character reference sheet of ${label}, a child based on the person in Image 1: same face, hair and skin tone as the person. ${label} wears ${h.clothes}. Three poses side by side on a plain light background: front view, three-quarter view, side view. Same child, same face, same clothes in all three.\nStyle: ${STYLE}\nAvoid: any text, letters, labels, watermarks, split panels.` });
+  const sheet = Buffer.from(r.data[0].b64_json, 'base64');
+  const id = Number(db.prepare('INSERT INTO child_sheets (story,photo,sheet) VALUES (?,?,?)').run(storyId, photoPng, sheet).lastInsertRowid);
+  console.log(`child sheet ${id}: ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+  return id;
+}
+const sheetOf = (id) => { const r = db.prepare('SELECT sheet FROM child_sheets WHERE id=?').get(id); return r && r.sheet && Buffer.from(r.sheet); };
+
+// 2. Where the stand-in's head is, as fractions of the page. Looked for in a strip around where the template put the hero
+// (a small crop is far more accurate than the whole page).
+async function detectHead(storyId, n) {
+  const page = stories.find((s) => s.id === storyId).pages[n - 1];
+  const img = bg.image(storyId, n);
+  if (!img || page.hidden) throw new Error('No hero on this page');
+  const meta = await sharp(img).metadata();
+  const cx = page.heroBox.x + page.heroBox.w / 2, rw = 0.5;
+  const rx = clamp(cx - rw / 2, 0, 1 - rw);
+  const crop = await sharp(img).extract({ left: Math.round(rx * meta.width), top: 0, width: Math.round(rw * meta.width), height: meta.height }).jpeg({ quality: 88 }).toBuffer();
+  const label = hero(storyId).label.replace(' (default)', '');
+  const res = await client().chat.completions.create({ model: VISION, response_format: { type: 'json_object' }, messages: [{ role: 'user', content: [
+    { type: 'text', text: `Find the head of ${label} (the child; ${hero(storyId).desc.split('.').slice(0, 2).join('.')}). Include hair or hood, face and ears. Reply only with JSON {"x":0,"y":0,"w":0,"h":0}: the box as fractions (0 to 1) of THIS image's width and height, x,y the top-left corner.` },
+    { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + crop.toString('base64') } }] }] });
+  const b = JSON.parse(res.choices[0].message.content);
+  if (!['x', 'y', 'w', 'h'].every((k) => typeof b[k] === 'number' && b[k] >= 0 && b[k] <= 1)) throw new Error('Bad head box: ' + JSON.stringify(b));
+  return { x: rx + b.x * rw, y: b.y, w: b.w * rw, h: b.h };
+}
+function saveHead(storyId, n, box) { db.prepare('UPDATE backgrounds SET head_box=? WHERE story=? AND page=?').run(box && JSON.stringify(box), storyId, n); }
+function headOf(storyId, n) { const r = db.prepare('SELECT head_box FROM backgrounds WHERE story=? AND page=?').get(storyId, n); return r && r.head_box ? JSON.parse(r.head_box) : null; }
+
+// 3. Head swap. Crop a square around the head, have the model redraw just that, blend it back with a soft edge.
+function cropRect(box, W, H) {
+  const side = Math.round(clamp(Math.max(box.w * W, box.h * H) * 2.2, 160, Math.min(W, H)));
+  const left = Math.round(clamp((box.x + box.w / 2) * W - side / 2, 0, W - side));
+  const top = Math.round(clamp((box.y + box.h / 2) * H - side / 2, 0, H - side));
+  return { left, top, width: side, height: side };
+}
+const featherMask = (side) => sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}"><defs><radialGradient id="g"><stop offset="0.72" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient></defs><rect width="${side}" height="${side}" fill="url(#g)"/></svg>`)).png().toBuffer();
+
+async function swapHead(storyId, n, childId, { api = client() } = {}) {
+  const page = stories.find((s) => s.id === storyId).pages[n - 1];
+  const img = bg.image(storyId, n), sheet = sheetOf(childId), box = headOf(storyId, n);
+  if (!img) throw new Error('Page not drawn'); if (!sheet) throw new Error('No child sheet'); if (!box) throw new Error('Find the head box for this page first');
+  const meta = await sharp(img).metadata(), rect = cropRect(box, meta.width, meta.height);
+  const label = hero(storyId).label.replace(' (default)', '');
+  const crop = await sharp(img).extract(rect).resize(1024, 1024).png().toBuffer();
+  const r = await api.images.edit({ model: SWAP_MODEL, quality: SWAP_QUALITY, size: '1024x1024', image: [await png(crop, 'crop.png'), await png(sheet, 'child.png')],
+    prompt: `Image 1 is a close-up crop from a storybook picture showing ${label}. Image 2 is a reference sheet of a child. Redraw Image 1 so that the head, face, ears, neck and hair belong to the child in Image 2. Keep exactly the same head angle, direction of gaze and expression (${page.expr}). Keep everything else in Image 1 exactly the same: clothes${storyId === 'red' ? ', the red hood' : ''}, hands, pose, background, lighting and art style. Do not change the framing or add anything.` });
+  const edited = await sharp(Buffer.from(r.data[0].b64_json, 'base64')).resize(rect.width, rect.height).png().toBuffer();
+  const soft = await sharp(edited).composite([{ input: await featherMask(rect.width), blend: 'dest-in' }]).png().toBuffer();
+  return sharp(img).composite([{ input: soft, left: rect.left, top: rect.top }]).png().toBuffer();
+}
+module.exports = { makeSheet, sheetOf, detectHead, saveHead, headOf, swapHead, cropRect };

@@ -59,3 +59,10 @@ CREATE TABLE IF NOT EXISTS backgrounds (
   updated_at TEXT,
   PRIMARY KEY (story, page)
 );
+CREATE TABLE IF NOT EXISTS child_sheets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  story TEXT NOT NULL,
+  photo BLOB,
+  sheet BLOB,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

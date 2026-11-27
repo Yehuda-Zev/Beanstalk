@@ -1,0 +1,45 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prototype: one page</title>
+<style>
+ body{font:14px system-ui;max-width:1200px;margin:1rem auto;padding:0 1rem;color:#222}
+ .grid{display:flex;gap:1rem;flex-wrap:wrap}.card{flex:1;min-width:340px}
+ .pic{position:relative;width:100%;aspect-ratio:3/2;background:#f1f1f1;border-radius:8px;overflow:hidden;cursor:crosshair;user-select:none}
+ .pic img{width:100%;height:100%;display:block;pointer-events:none}.box{position:absolute;border:2px solid #e53935;box-sizing:border-box;pointer-events:none}
+ button{padding:.4rem .8rem;border-radius:8px;border:1px solid #888;background:#fff;cursor:pointer;margin:.15rem}
+ #log{color:#555;margin:.5rem 0}
+</style>
+<h1>Prototype: one page</h1>
+<p>Story <select id=st><option value=beanstalk>Jack and the Beanstalk<option value=red>Little Red Riding Hood</select>
+ Page <input id=pg type=number min=1 max=20 value=3 style="width:4rem"> <button id=load>Load</button></p>
+<div class=grid>
+ <div class=card><h3>1. Child</h3><input type=file id=photo accept="image/*"> <button id=mk>Make child sheet</button>
+  <div class=pic style="cursor:default"><img id=sheet alt=""></div></div>
+ <div class=card><h3>2. Head box <small>(drag on the picture to set by hand)</small></h3>
+  <button id=auto>Auto-find head</button> <button id=save>Save box</button>
+  <div class=pic id=pagepic><img id=pageimg alt=""><div class=box id=box style=display:none></div></div></div>
+ <div class=card><h3>3. Result</h3><button id=swap>Swap head</button>
+  <div class=pic style="cursor:default"><img id=out alt=""></div></div>
+</div>
+<div id=log></div>
+<script>
+const $=s=>document.querySelector(s); let childId=null, box=null;
+const log=t=>$('#log').textContent=t, S=()=>$('#st').value, N=()=>+$('#pg').value;
+const j=async(p,b)=>{const r=await fetch(p,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b||{})});if(!r.ok)throw Error((await r.json()).error);return r.json()};
+function showBox(){const b=$('#box');if(!box){b.style.display='none';return}b.style.display='block';Object.assign(b.style,{left:box.x*100+'%',top:box.y*100+'%',width:box.w*100+'%',height:box.h*100+'%'})}
+async function load(){ $('#pageimg').src=`/api/backgrounds/${S()}/${N()}/image?t=${Date.now()}`; box=await (await fetch(`/api/proto/head/${S()}/${N()}`)).json(); showBox(); log('Loaded page '+N()+(box?' (head box saved)':' (no head box yet)')) }
+$('#load').onclick=load;
+$('#mk').onclick=async()=>{const f=$('#photo').files[0];if(!f)return alert('Choose a photo first');log('Making child sheet… (about 30–90s)');
+ const photo=await new Promise(r=>{const x=new FileReader();x.onload=()=>r(x.result);x.readAsDataURL(f)});
+ try{const t=Date.now();childId=(await j('/api/proto/child',{story:S(),photo})).id;$('#sheet').src=`/api/proto/child/${childId}/sheet`;log(`Child sheet ${childId} made in ${((Date.now()-t)/1000).toFixed(1)}s`)}catch(e){log('Failed: '+e.message)}};
+$('#auto').onclick=async()=>{log('Finding head…');try{box=await j(`/api/proto/head/${S()}/${N()}`);showBox();log('Found and saved. Drag to correct it if it is off.')}catch(e){log('Failed: '+e.message)}};
+$('#save').onclick=async()=>{if(!box)return;try{await j(`/api/proto/head/${S()}/${N()}`,{box});log('Box saved')}catch(e){log('Failed: '+e.message)}};
+let d=null;const pp=$('#pagepic');
+pp.onmousedown=e=>{const r=pp.getBoundingClientRect();d={x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height}};
+pp.onmousemove=e=>{if(!d)return;const r=pp.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;box={x:Math.min(d.x,x),y:Math.min(d.y,y),w:Math.abs(x-d.x),h:Math.abs(y-d.y)};showBox()};
+window.onmouseup=()=>{d=null};
+$('#swap').onclick=async()=>{if(!childId)return alert('Make the child sheet first');log('Swapping head… ');
+ const t=Date.now();const r=await fetch('/api/proto/swap',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({story:S(),n:N(),childId})});
+ if(!r.ok){log('Failed: '+(await r.json()).error);return}
+ $('#out').src=URL.createObjectURL(await r.blob());log(`Swap done in ${r.headers.get('X-Seconds')}s`)};
+load();
+</script>
