@@ -1,45 +1,67 @@
-<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#24473d">
 <title>Storybook: your child is the hero</title>
-<link rel="stylesheet" href="/style.css">
-<div class=bar><a class=brand href="/">Story<span>book</span></a><span><a class=pill id=wallet href="/wallet.html" style="display:none">Wallet</a> <a class=pill id=out href="#" style="display:none">Sign out</a></span></div>
-<div class=wrap>
- <div id=signin class="hidden panel" style="max-width:30rem;margin:2rem auto;text-align:center"><h2>Sign in to start</h2><p class=hint>We use your Google account so your books and wallet are saved for you.</p><p><a class=go id=g href="/auth/google" style="display:inline-block;text-decoration:none;color:#fff;background:var(--forest);padding:.7rem 1.5rem;border-radius:999px;font:600 16px system-ui,sans-serif">Sign in with Google</a></p><p id=devrow class="hidden hint"><a href="#" id=dev>Continue as the dev user</a></p><p class=err id=sierr></p></div>
- <div id=main>
- <div class=hero><h1>Your child, the hero of the story</h1><p>Choose a tale, add a photo, and we'll turn your child into the hero of a 20-page picture book.</p></div>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Fraunces:opsz,wght,SOFT,WONK@9..144,300..900,0..100,0..1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css"></head><body><main>
+<div class=top><a class=brand href="/">Storybook</a><nav><a id=wallet class=linkbtn href="/wallet.html" hidden>Wallet</a><button id=out class=linkbtn type=button hidden>Sign out</button></nav></div>
 
- <div class=step>1 · Choose a story</div>
+<section id=signin class=landing hidden>
+ <div class=pair>
+  <div class="book wide c0"><div class=body><img src="/api/covers/beanstalk" alt=""></div><div class=plate>Jack and the Beanstalk</div></div>
+  <div class="book wide c1"><div class=body><img src="/api/covers/red" alt=""></div><div class=plate>Little Red Riding Hood</div></div>
+ </div>
+ <h1>A storybook with your child as the hero</h1>
+ <p class=note>Choose a tale, add a photo, and we draw your child into every page of a 20-page picture book. Sign in to start and keep your books on your shelf.</p>
+ <a class=seal id=g href="/auth/google">Sign in with Google</a>
+ <p id=devrow hidden><button class=linkbtn id=dev type=button style="color:#ffe9a8">Continue as the dev user</button></p>
+ <p class=err id=sierr></p>
+</section>
+
+<div id=main hidden>
+ <div class=step>Pick a story</div>
  <div class=stories>
-  <button class="story on" data-s=beanstalk><img src="/api/covers/beanstalk" alt=""><div><h2>Jack and the Beanstalk</h2><p>Magic beans, a towering stalk, and a giant's castle in the clouds.</p></div></button>
-  <button class=story data-s=red><img src="/api/covers/red" alt=""><div><h2>Little Red Riding Hood</h2><p>A walk through the woods to Grandma's, and a wolf who is up to no good.</p></div></button>
+  <button type=button class="book wide c0 pick on" data-s=beanstalk><div class=body><img src="/api/covers/beanstalk" alt=""></div><div class=plate>Jack and the Beanstalk</div></button>
+  <button type=button class="book wide c1 pick" data-s=red><div class=body><img src="/api/covers/red" alt=""></div><div class=plate>Little Red Riding Hood</div></button>
  </div>
 
- <div class=step>2 · Add a photo</div>
- <div class="panel upload">
-  <label class=drop id=drop for=photo>Add photo</label>
-  <input type=file id=photo accept="image/*" class=hidden>
-  <div><input id=name maxlength=40 placeholder="Child's name (optional, for the About Me page)" style="font:16px Georgia,serif;padding:.55rem .9rem;border:1px solid var(--line);border-radius:999px;width:min(22rem,100%);background:#fff;margin-bottom:.6rem"><br>
-   <button class=go id=go>Make my book</button> <span class=err id=err></span>
-   <p class=hint id=hint>Use a clear, front-facing photo of a boy.</p>
-   <p class=hint id=price></p></div>
- </div>
+ <form id=form class=pad autocomplete=off onsubmit="return false">
+  <span class="tape a"></span><span class="tape b"></span>
+  <h2>Who is the hero?</h2><p class=hint id=hint>Use a clear, front-facing photo of a boy.</p>
+  <div class=hero-row>
+   <label class=polaroid id=drop><div class=frame id=frame>Tap to<br>add a<br>photo</div><input type=file id=photo accept="image/*"></label>
+   <div style="flex:1;min-width:180px"><label class=field><span>Name</span><input id=name maxlength=40 placeholder="Their name (optional)"></label>
+    <p class=hint style="margin-top:6px">Used on the About Me page.</p></div>
+  </div>
+  <p class=err id=err></p>
+  <div class=sendrow><button class=seal id=go type=button>Draw my hero</button></div>
+  <p class=hint id=price style="text-align:right;margin:10px 0 0"></p>
+ </form>
 
- <div id=prog class=hidden><div class=step>3 · Your book</div><div class=panel>
-  <div><span class=stage id=stage></span> <span id=pct></span></div><div id=bar><div id=fill></div></div><div class=info id=info></div><p><a class="go" id=dl style="display:none;text-decoration:none;display:none">Download PDF</a></p></div></div>
- <div id=review class="hidden"><div class="panel review"><h2>Does this look like your child?</h2>
-  <img id=sheetimg alt="Character sheet"><div><button class=go id=yes>Yes, make the book · $0.99</button> <button class=sec id=no>No, draw the character again</button></div>
-  <p class=err id=payerr></p><p class=hint>$0.99 is taken from your wallet when you say yes. If the book can't be made, it is returned.</p></div></div>
+ <section id=prog class="panel hidden" aria-live=polite>
+  <div><span class=stage id=stage></span> <span id=pct class=info></span></div><div id=bar><div id=fill></div></div><div class=info id=info></div>
+  <p><a class=seal id=dl style="display:none">Download the PDF</a></p>
+ </section>
+
+ <section id=review class="panel hidden">
+  <h2>Does this look like your child?</h2>
+  <p class=hint>This is the hero we'll draw into every page. If it's off, try again before we paint the whole story.</p>
+  <div class=easel><img id=sheetimg alt="Character sheet"></div>
+  <div class=actions><button class=seal id=yes type=button>Yes, make the book · $0.99</button><button class=linkbtn id=no type=button>No, draw the character again</button></div>
+  <p class=err id=payerr></p><p class=hint>$0.99 comes out of your wallet when you say yes. If the book can't be made, it goes back.</p>
+ </section>
+
  <div id=grid></div>
 
- <div id=oldbox class=hidden><div class=step>Your books</div><div class=books id=old></div></div>
- </div>
+ <div id=oldbox class="shelf-wrap hidden"><div class=step>Your shelf</div><div class=shelf id=old></div></div>
 </div>
+</main>
 <script>
 const $=s=>document.querySelector(s); let es=null, story='beanstalk';
 async function api(p,b){const r=await fetch(p,b?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}:{});if(r.status===401){showSignin();throw Error('Please sign in first')}const j=await r.json();if(!r.ok)throw Error(j.error);return j}
 async function shrink(f){const bm=await createImageBitmap(f),k=Math.min(1,1600/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.9)}
 const hide=(sel,h)=>$(sel).classList.toggle('hidden',h);
-document.querySelectorAll('.story').forEach(b=>b.onclick=()=>{story=b.dataset.s;document.querySelectorAll('.story').forEach(x=>x.classList.toggle('on',x===b));$('#hint').textContent=`Use a clear, front-facing photo of a ${story==='red'?'girl':'boy'}.`});
-$('#photo').onchange=()=>{const f=$('#photo').files[0];if(!f)return;$('#drop').style.backgroundImage=`url(${URL.createObjectURL(f)})`;$('#drop').classList.add('has')};
+document.querySelectorAll('.pick').forEach(b=>b.onclick=()=>{story=b.dataset.s;document.querySelectorAll('.pick').forEach(x=>x.classList.toggle('on',x===b));$('#hint').textContent=`Use a clear, front-facing photo of a ${story==='red'?'girl':'boy'}.`});
+$('#photo').onchange=()=>{const f=$('#photo').files[0];if(!f)return;$('#frame').style.backgroundImage=`url(${URL.createObjectURL(f)})`;$('#drop').classList.add('has')};
 function render(s){
   const rv=s.status==='review';hide('#review',!rv);if(rv)$('#sheetimg').src=`/api/books/${s.id}/sheet?t=${Date.now()}`;
   window.curBook=s.id;hide('#prog',rv);
@@ -47,8 +69,8 @@ function render(s){
   const sh=s.status==='sheeting';
   if(sh&&window.lastSt!=='sheeting'){$('#fill').style.transition='none';$('#fill').style.width='0%';void $('#fill').offsetWidth}window.lastSt=s.status;
   $('#pct').textContent=sh?'':s.percent+'%';$('#fill').style.transition=sh?'width 30s ease-out':'width .4s';$('#fill').style.width=(sh?25:s.percent)+'%';
-  $('#fill').style.background=s.status==='failed'?'var(--bad)':'';
-  const dl=$('#dl');if(s.has_pdf){dl.href=`/api/books/${s.id}/pdf`;dl.style.display='inline-block';dl.className='go';dl.style.padding='.7rem 1.5rem';dl.style.borderRadius='999px';dl.style.background='var(--forest)';dl.style.color='#fff';dl.style.font='600 16px system-ui,sans-serif'}else dl.style.display='none';
+  $('#fill').style.background=s.status==='failed'?'var(--wax)':'';
+  const dl=$('#dl');if(s.has_pdf){dl.href=`/api/books/${s.id}/pdf`;dl.style.display='inline-flex'}else dl.style.display='none';
   loadBalance();
   $('#info').textContent=(s.seconds?`finished in ${s.seconds}s · `:'')+`${s.done} of ${s.total} pages · ${s.api_calls} API calls · est. cost $${(s.cost_micros/1e6).toFixed(2)}`+(s.cost_by&&s.cost_by.length?' ('+s.cost_by.map(x=>`${x.n}× ${x.t} $${(x.c/1e6).toFixed(2)}`).join(', ')+')':'');
   $('#grid').innerHTML=s.pages.map(p=>{const v=Array.isArray(p.verdict)?p.verdict.find(a=>a.n===p.chosen):null;
@@ -60,22 +82,23 @@ function render(s){
 }
 function watch(id){if(es)es.close();es=new EventSource(`/api/books/${id}/events`);es.onmessage=e=>{const s=JSON.parse(e.data);render(s);if(s.status==='done'||s.status==='failed'){es.close();loadOld()}};history.replaceState({},'','?id='+id)}
 const TITLE={beanstalk:'Jack and the Beanstalk',red:'Little Red Riding Hood'};
-async function loadOld(){const l=await api('/api/books');window.lastBooks=l;hide('#oldbox',!l.length);$('#old').innerHTML=l.map(b=>`<a href="?id=${b.id}">${TITLE[b.story]||b.story} · ${b.status}</a>`).join('')}
+async function loadOld(){const l=await api('/api/books');window.lastBooks=l;hide('#oldbox',!l.length);
+ $('#old').innerHTML=l.map(b=>`<div class=slot><a class="book c${b.story==='red'?1:0}" href="?id=${b.id}"><div class=body></div><div class=foil><b>${TITLE[b.story]||b.story}</b></div></a><span class=when>${b.status==='done'?'finished':b.status}</span></div>`).join('')}
 async function loadBalance(){try{const m=await api('/api/billing/me');$('#wallet').textContent='Wallet · $'+(m.balance_cents/100).toFixed(2);
  $('#price').textContent=`Price: $${(m.price_cents/100).toFixed(2)} per book`+(m.avg_cost_micros?` · average cost to make one: $${(m.avg_cost_micros/1e6).toFixed(2)} (from ${m.avg_cost_books} book${m.avg_cost_books>1?'s':''})`:'')}catch{}}
 $('#go').onclick=async()=>{$('#err').textContent='';const f=$('#photo').files[0];if(!f)return $('#err').textContent='Choose a photo first';
  try{$('#go').disabled=true;const photo=await shrink(f);const {id}=await api('/api/books',{story,photo,name:$('#name').value});watch(id)}catch(e){$('#err').textContent=e.message}finally{$('#go').disabled=false}};
 $('#yes').onclick=()=>{$('#payerr').innerHTML='';api(`/api/books/${curBook}/approve`,{}).catch(e=>{$('#payerr').innerHTML=/Insufficient/.test(e.message)?'Your wallet needs at least $0.99. <a href="/wallet.html">Add funds</a> (test mode: no real money), then come back and press the button again.':e.message})};
 $('#no').onclick=()=>api(`/api/books/${curBook}/redo-sheet`,{}).catch(e=>alert(e.message));
-function showSignin(){hide('#main',true);hide('#signin',false);$('#wallet').style.display='none';$('#out').style.display='none'}
-$('#out').onclick=async e=>{e.preventDefault();await fetch('/auth/logout',{method:'POST'});location='/'};
-$('#dev').onclick=async e=>{e.preventDefault();await fetch('/auth/dev',{method:'POST'});location.reload()};
+function showSignin(){hide('#main',true);hide('#signin',false);$('#wallet').hidden=true;$('#out').hidden=true}
+$('#out').onclick=async()=>{await fetch('/auth/logout',{method:'POST'});location='/'};
+$('#dev').onclick=async()=>{await fetch('/auth/dev',{method:'POST'});location.reload()};
 (async()=>{
  const q=new URLSearchParams(location.search);
  const me=await fetch('/auth/me');
- if(!me.ok){const j=await me.json();showSignin();if(j.dev)hide('#devrow',false);if(q.get('signin'))$('#sierr').textContent='Sign-in was cancelled or failed ('+q.get('signin')+').';return}
- $('#wallet').style.display='';$('#out').style.display='';
+ if(!me.ok){const j=await me.json();showSignin();if(j.dev)$('#devrow').hidden=false;if(q.get('signin'))$('#sierr').textContent='Sign-in was cancelled or failed ('+q.get('signin')+').';return}
+ hide('#main',false);$('#wallet').hidden=false;$('#out').hidden=false;
  if(q.get('funded')){await api('/api/billing/confirm',{session_id:q.get('funded')}).catch(e=>alert(e.message));return location.replace('/wallet.html')}
  await Promise.all([loadOld(),loadBalance()]);
  const id=q.get('id')||(window.lastBooks[0]&&window.lastBooks[0].status==='review'?window.lastBooks[0].id:null);if(id){try{render(await api('/api/books/'+id));watch(id)}catch(e){$('#err').textContent=e.message}}})();
-</script>
+</script></body></html>

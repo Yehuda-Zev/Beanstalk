@@ -1,8 +1,10 @@
-<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#24473d">
 <title>Wallet · Storybook</title>
-<link rel="stylesheet" href="/style.css">
-<div class=bar><a class=brand href="/">Story<span>book</span></a><a class=pill href="/">← Make a book</a></div>
-<div class=wrap style="max-width:760px"><div class=hero style="padding-bottom:1rem"><h1>Your wallet</h1></div><div id=out></div></div>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Fraunces:opsz,wght,SOFT,WONK@9..144,300..900,0..100,0..1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css"></head><body><main style="max-width:760px">
+<div class=top><a class=brand href="/">Storybook</a><nav><a class=linkbtn href="/">← Make a book</a></nav></div>
+<div id=out></div></main>
 <script>
 const $=s=>document.querySelector(s), usd=c=>(c<0?'-':'')+'$'+(Math.abs(c)/100).toFixed(2);
 const api=(p,b)=>fetch(p,b===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}).then(async r=>{const j=await r.json();if(!r.ok)throw Error(j.error);return j});
@@ -13,7 +15,7 @@ async function render(){
    <p>Add funds: ${me.fund_options.map(c=>`<button class=sec data-f=${c}>${usd(c)}</button>`).join(' ')}</p>
    <p class=hint>Each book costs ${usd(me.price_cents)}. <button class=sec id=dc>Simulate document</button> <button class=sec id=dg>Dev: add $10 free</button></p>
    ${rf.length?`<p>Refund: ${rf.map(r=>`<button class=sec data-r=${r.id}>Refund ${usd(r.remaining_cents)} (payment #${r.id})</button>`).join(' ')}</p>`:''}</div>
-   <div class=step>History</div><div class=panel><table><tr><th>When<th>Type<th>Cause<th>Amount</tr>
+   <div class=step>History</div><div class=panel style="text-align:left;overflow-x:auto"><table><tr><th>When<th>Type<th>Cause<th>Amount</tr>
    ${tx.map(t=>`<tr><td>${t.created_at}<td>${t.kind}<td>${t.cause}<td class=${t.amount_cents<0?'neg':'pos'}>${usd(t.amount_cents)}</tr>`).join('')||'<tr><td colspan=4>No transactions yet'}</table></div>`;
   document.querySelectorAll('[data-f]').forEach(b=>b.onclick=async()=>{location=(await api('/api/billing/checkout',{amount_cents:+b.dataset.f})).url});
   document.querySelectorAll('[data-r]').forEach(b=>b.onclick=async()=>{await api('/api/billing/refund',{tx_id:+b.dataset.r}).catch(e=>alert(e.message));render()});
@@ -21,4 +23,4 @@ async function render(){
   $('#dc').onclick=async()=>{await api('/api/billing/dev/charge',{}).catch(e=>alert(e.message));render()};
 }
 render();
-</script>
+</script></body></html>
