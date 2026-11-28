@@ -5,7 +5,9 @@ const db = require('./src/db');
 
 const app = express();
 app.use(express.json({ limit: '25mb' }));
-app.use(session({ secret: process.env.SESSION_SECRET || 'dev-only', resave: false, saveUninitialized: false, cookie: { sameSite: 'lax' } }));
+if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);   // behind the host's proxy: needed for secure cookies
+app.use(session({ secret: process.env.SESSION_SECRET || 'dev-only', resave: false, saveUninitialized: false, cookie: { sameSite: 'lax', httpOnly: true, secure: process.env.NODE_ENV === 'production', maxAge: 30 * 864e5 } }));
+app.use('/auth', require('./src/auth'));
 app.use(express.static('public'));
 
 app.get('/api/health', (_req, res) =>

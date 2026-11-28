@@ -7,7 +7,7 @@
 const $=s=>document.querySelector(s), usd=c=>(c<0?'-':'')+'$'+(Math.abs(c)/100).toFixed(2);
 const api=(p,b)=>fetch(p,b===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}).then(async r=>{const j=await r.json();if(!r.ok)throw Error(j.error);return j});
 async function render(){
-  let me; try{me=await api('/api/billing/me')}catch{ return $('#out').innerHTML='<button class=go id=l>Sign in (dev)</button>', $('#l').onclick=async()=>{await api('/auth/dev',{});render()} }
+  let me; try{me=await api('/api/billing/me')}catch{ return $('#out').innerHTML='<div class=panel><p>Please <a href="/">sign in</a> first.</p></div>' }
   const [tx,rf]=await Promise.all([api('/api/billing/transactions'),api('/api/billing/refundable')]);
   $('#out').innerHTML=`<div class=panel><div class=info>Balance</div><div class=bal>${usd(me.balance_cents)}</div>
    <p>Add funds: ${me.fund_options.map(c=>`<button class=sec data-f=${c}>${usd(c)}</button>`).join(' ')}</p>

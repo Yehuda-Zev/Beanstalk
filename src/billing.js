@@ -19,7 +19,7 @@ r.post('/checkout', async (req, res, next) => {
   try {
     const cents = Number(req.body.amount_cents);
     if (!FUND_OPTIONS.includes(cents)) return res.status(400).json({ error: 'Bad amount' });
-    const base = process.env.BASE_URL_LOCAL || `http://localhost:${process.env.PORT || 3000}`;
+    const base = require('./baseurl')();
     const s = await stripe.checkout.sessions.create({
       mode: 'payment',
       line_items: [{ quantity: 1, price_data: { currency: 'usd', unit_amount: cents, product_data: { name: 'Storybook credit' } } }],
