@@ -86,7 +86,7 @@ app.post('/api/books', needUser, (req, res, next) => {
   try {
     const b64 = String(req.body.photo || '').replace(/^data:[^,]+,/, '');
     if (!b64) return res.status(400).json({ error: 'Choose a photo first' });
-    res.json({ id: books.create(req.session.uid, req.body.story, Buffer.from(b64, 'base64'), undefined, req.body.name) });
+    res.json({ id: books.create(req.session.uid, req.body.story, Buffer.from(b64, 'base64'), undefined, { name: req.body.name, age: req.body.age, color: req.body.color, favorite: req.body.favorite }) });
   } catch (e) { next(e); }
 });
 app.post('/api/books/:id/approve', needUser, mine, (req, res, next) => { try { books.approve(+req.params.id); res.json({ ok: true }); } catch (e) { next(e); } });

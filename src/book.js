@@ -50,10 +50,12 @@ function fail(bookId, e) {
 }
 
 // Phase 1: draw the child's character sheet, then wait for the user to approve it.
-function create(userId, storyId, photo, deps, name = '') {
+function create(userId, storyId, photo, deps, extra = {}) {
+  const x = typeof extra === 'string' ? { name: extra } : (extra || {});
+  const clean = (v) => String(v || '').trim().slice(0, 40);
   const story = storyOf(storyId);
   if (!story) throw Object.assign(new Error('Unknown story'), { status: 400 });
-  const bookId = Number(db.prepare("INSERT INTO books (user_id,story,status,stage,child_name) VALUES (?,?,'sheeting','Studying the photo and drawing the character',?)").run(userId, storyId, String(name || '').trim().slice(0, 40)).lastInsertRowid);
+  const bookId = Number(db.prepare("INSERT INTO books (user_id,story,status,stage,child_name,child_age,child_color,child_fav) VALUES (?,?,'sheeting','Studying the photo and drawing the character',?,?,?,?)").run(userId, storyId, clean(x.name), clean(x.age), clean(x.color), clean(x.favorite)).lastInsertRowid);
   const ins = db.prepare("INSERT INTO page_images (book_id,page,status,attempts) VALUES (?,?,'pending',0)");
   for (const p of story.pages) ins.run(bookId, p.n);
   setImmediate(() => sheetPhase(bookId, story, photo, deps).catch((e) => fail(bookId, e)));
@@ -112,9 +114,18 @@ async function pagesPhase(bookId, story, childId, { child = realChild } = {}) {
   setStage(bookId, 'Binding the book');
   const rows = db.prepare('SELECT page n, image FROM page_images WHERE book_id=? ORDER BY page').all(bookId).map((r) => ({ n: r.n, image: Buffer.from(r.image) }));
   const zones = Object.fromEntries(bg.list(story.id).filter((r) => r.chosen).map((r) => [r.n, r.chosen]));
-  const sheet = child.sheetOf && child.sheetOf(childId), face = sheet && child.faceOf ? await child.faceOf(sheet) : null;
-  const name = (db.prepare('SELECT child_name FROM books WHERE id=?').get(bookId) || {}).child_name || '';
-  const pdf = await pdfmaker.build({ story, pages: rows, zones, name, face });
+  // About Me portrait: the cartoon head as it appears on the first page that shows the hero (cropped from the finished picture).
+  let face = null;
+  const hp = child.headOf && story.pages.find((p) => !p.hidden && child.headOf(story.id, p.n));
+  if (hp) {
+    const row = rows.find((r) => r.n === hp.n), meta = await sharp(row.image).metadata(), box = child.headOf(story.id, hp.n);
+    const side = Math.round(Math.min(meta.width, meta.height, Math.max(box.w * meta.width, box.h * meta.height) * 1.7));   // head, hair and a little neck
+    const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const rect = { left: Math.round(cl((box.x + box.w / 2) * meta.width - side / 2, 0, meta.width - side)), top: Math.round(cl((box.y + box.h / 2) * meta.height - side / 2, 0, meta.height - side)), width: side, height: side };
+    face = await sharp(row.image).extract(rect).resize(512, 512).png().toBuffer();
+  }
+  const me = db.prepare('SELECT child_name n, child_age a, child_color c, child_fav f FROM books WHERE id=?').get(bookId) || {};
+  const pdf = await pdfmaker.build({ story, pages: rows, zones, name: me.n || '', age: me.a || '', color: me.c || '', favorite: me.f || '', face });
   db.prepare("UPDATE books SET pdf=?, status='done', stage='Done', finished_at=datetime('now') WHERE id=?").run(pdf, bookId);
   console.log(`book ${bookId} done in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
   publish(bookId);

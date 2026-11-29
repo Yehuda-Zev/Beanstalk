@@ -26,7 +26,7 @@ function textPanel(doc, text, zone) {
   const th = doc.heightOfString(text, { width: w - 2 * pad, lineGap: 3 });
   doc.text(text, x + pad, y + pad + Math.max(0, (h - 2 * pad - th) / 2), { width: w - 2 * pad, align: 'center', lineGap: 3 });
 }
-function aboutPage(doc, { title, name, face }) {
+function aboutPage(doc, { title, name, age, color, favorite, face }) {
   doc.addPage({ size: [PW, PH], margin: 0 });
   doc.rect(0, 0, PW, PH).fill(PAPER);
   doc.rect(18, 18, PW - 36, PH - 36).lineWidth(2).stroke(GOLD);
@@ -41,14 +41,14 @@ function aboutPage(doc, { title, name, face }) {
   };
   field('My name is', name || '', 118);
   field('I was the hero of', title, 183);
-  field('My favorite color is', '', 248);
-  field('My favorite part of the story was', '', 313);
-  field('My age is', '', 378);
+  field('My age is', age || '', 248);
+  field('My favorite color is', color || '', 313);
+  field('My favorite thing is', favorite || '', 378);
   doc.fillColor('#6f6a5d').font('Times-Italic').fontSize(13).text('Made with Storybook', 0, PH - 56, { width: PW, align: 'center' });
 }
 
 // pages: [{ n, image(JPEG buffer) }], zones: { n: 'top'|'middle'|'bottom' } -> Buffer (PDF)
-async function build({ story, pages, zones = {}, name = '', face = null }) {
+async function build({ story, pages, zones = {}, name = '', age = '', color = '', favorite = '', face = null }) {
   const doc = new PDFDocument({ size: [PW, PH], margin: 0, autoFirstPage: false, info: { Title: story.title, Author: 'Storybook' } });
   const chunks = []; doc.on('data', (c) => chunks.push(c));
   const done = new Promise((res, rej) => { doc.on('end', () => res(Buffer.concat(chunks))); doc.on('error', rej); });
@@ -59,7 +59,7 @@ async function build({ story, pages, zones = {}, name = '', face = null }) {
     const sp = story.pages.find((x) => x.n === p.n);
     if (sp && sp.text) textPanel(doc, sp.text, zones[p.n] || sp.zone);
   });
-  aboutPage(doc, { title: story.title, name, face });
+  aboutPage(doc, { title: story.title, name, age, color, favorite, face });
   doc.end();
   return done;
 }
