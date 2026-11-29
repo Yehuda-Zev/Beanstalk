@@ -17,7 +17,7 @@ const PAGE_BUDGET = Number(process.env.PAGE_BUDGET_USD || 0.04) * 1e6;   // max 
 const FACE_PX = Number(process.env.FACE_PX || 512);   // the head is redrawn small: fewer pixels in and out = cheaper
 const REVIEW = process.env.AI_REVIEW === 'on';   // off by default: one draw per page, no judging
 const JUDGE = process.env.JUDGE_MODEL || 'gpt-4o-mini';
-const PASS_SCORE = Number(process.env.PASS_SCORE || 5), MAX_ATTEMPTS = 3;
+const MIN_LIKENESS = Number(process.env.MIN_LIKENESS || 3), MAX_ATTEMPTS = 3;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const client = () => new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 const hero = (storyId) => CHARACTERS.find((c) => c.key === stories.find((s) => s.id === storyId).hero);
@@ -105,16 +105,17 @@ async function judge(childId, resultPng, rect, track = noTrack, n = null) {
   const headCrop = await sharp(resultPng).extract(rect).png().toBuffer();
   const res = await client().chat.completions.create({ model: JUDGE, response_format: { type: 'json_object' }, messages: [{ role: 'user', content: [
     { type: 'text', text: 'Image 1 is a photo of a real person. Image 2 is the head of a storybook character that must be a cartoon version of that person. Image 3 is the whole storybook picture. ' +
-      `Known features of the person: ${row.features || 'unknown'}. Judge: (a) likeness: does Image 2 look like a stylised version of the person and keep EVERY listed feature (hair, facial hair, glasses, skin tone)? (b) quality of Image 3: any extra or missing limbs or fingers, a distorted or broken face, a visible box or seam around the head, a head whose size or skin tone does not match the neck and body, or any text. ` +
-      'Reply only with JSON: {"likeness":0-10,"quality":0-10,"missing_features":["..."],"defects":["..."]}' },
+      `Known features of the person: ${row.features || 'unknown'}. Be lenient: this is a cartoon, so do not judge style, shading or small differences. Report ONLY: (a) fatal_errors: obvious AI hallucinations or fatal errors, namely a visible box, seam or halo where the head was pasted in, a head clearly the wrong size or skin tone for the neck and body, a melted, doubled or badly distorted face, extra or missing limbs or fingers, or stray text or watermarks; (b) missing_features: only facial hair or glasses that the person clearly has but the cartoon clearly lacks; (c) likeness 0-10, where 5 or more means it is plausibly the same person. ` +
+      'Reply only with JSON: {"fatal_errors":["..."],"missing_features":["..."],"likeness":0-10}' },
     { type: 'image_url', image_url: { url: 'data:image/png;base64,' + Buffer.from(row.photo).toString('base64') } },
     { type: 'image_url', image_url: { url: 'data:image/png;base64,' + headCrop.toString('base64') } },
     { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + (await sharp(resultPng).resize(1024).jpeg({ quality: 85 }).toBuffer()).toString('base64') } }] }] });
   track('analysis', JUDGE, res.usage, n);
   const j = JSON.parse(res.choices[0].message.content);
-  const missing = Array.isArray(j.missing_features) ? j.missing_features : [], defects = Array.isArray(j.defects) ? j.defects : [];
-  const score = Math.max(0, Math.min(Number(j.likeness), Number(j.quality)) - missing.length * 2 - defects.length);
-  return { score, likeness: j.likeness, quality: j.quality, missing, defects, pass: score >= PASS_SCORE && !missing.length };   // defects are reported but only a low score or a missing feature triggers a redraw
+  const missing = Array.isArray(j.missing_features) ? j.missing_features : [], defects = Array.isArray(j.fatal_errors) ? j.fatal_errors : [];
+  const score = Math.max(0, Math.min(10, Number(j.likeness) || 0));
+  // Only an obvious hallucination / fatal error, a clearly missing beard or glasses, or a face that is clearly someone else triggers a redraw.
+  return { score, likeness: score, missing, defects, pass: !defects.length && !missing.length && score >= MIN_LIKENESS };
 }
 
 // Head swap with the quality loop: analyse every result, retry on failure up to MAX_ATTEMPTS in total, keep the best.

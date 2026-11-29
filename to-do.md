@@ -27,9 +27,9 @@ Last updated: 2026-11-28. Live site: https://storybook-qzf9.onrender.com
 
 ## Known issues and decisions
 - **Cost.** The average cost to make one book is a little above the $0.99 price, so each book loses a few cents. Levers: lower image quality (already set on Render), smaller head crop (done), a cheaper review model (done). Prices in `src/pricing.js` are estimates; the OpenAI dashboard is the source of truth.
-- **Review strictness.** In one local run every page failed review on its first attempt, which looked too strict. A per-page budget cap (default 4 cents) then stopped the retries. Needs tuning with real results.
+- **Review strictness.** In one local run every page failed review on its first attempt, which looked too strict. The review now only flags obvious AI hallucinations and fatal errors (visible seam, distorted face, extra limbs, stray text), a clearly missing beard or glasses, or a face that is clearly someone else. Still needs checking against real results. A per-page budget cap (default 4 cents) limits retries.
 - **Sessions** are kept in memory, so a restart or deploy signs people out. They sign back in with Google.
-- **Free character sheet.** Drawing the sheet is free; payment is taken at approval. Someone could draw sheets repeatedly without paying.
+- **Free character sheet.** Fixed: the wallet must hold at least the price before a sheet is drawn. Payment is still taken at approval.
 - **Intended users.** The product assumes a photo of a boy for Jack and a girl for Red (agreed in class). Other photos are treated as user error and are not checked.
-- **Golden hen.** The hen appears on one page and again at the end; the art in between was left as approved.
+- **Golden hen.** The art was left as approved. The text now says Jack scooped up the hen and raced down with "his treasures", so the story reads continuously.
 - **Database.** Fixed data (sheets, backgrounds) loads from `seed/seed.sqlite` on first start. Everything else lives in SQLite on the Render disk. Neon is no longer used, which avoids its free-tier limit.

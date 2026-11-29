@@ -55,6 +55,7 @@ function create(userId, storyId, photo, deps, extra = {}) {
   const clean = (v) => String(v || '').trim().slice(0, 40);
   const story = storyOf(storyId);
   if (!story) throw Object.assign(new Error('Unknown story'), { status: 400 });
+  if (ledger.balance(userId) < ledger.PRICE_CENTS) throw Object.assign(new Error('Insufficient balance'), { status: 402 });   // no free drawings: the wallet must cover the book first
   const bookId = Number(db.prepare("INSERT INTO books (user_id,story,status,stage,child_name,child_age,child_color,child_fav) VALUES (?,?,'sheeting','Studying the photo and drawing the character',?,?,?,?)").run(userId, storyId, clean(x.name), clean(x.age), clean(x.color), clean(x.favorite)).lastInsertRowid);
   const ins = db.prepare("INSERT INTO page_images (book_id,page,status,attempts) VALUES (?,?,'pending',0)");
   for (const p of story.pages) ins.run(bookId, p.n);

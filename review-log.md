@@ -34,3 +34,16 @@ Not yet tested: a photo not used in development; a full timing of the live site 
 
 ### Fix-first
 Tune the review so it stops rejecting good pages, then re-measure cost per book. It drives both the cost problem and the retry budget.
+
+---
+
+## Run 2: 2026-11-28 (manual changes, NOT the `storybook-review` skill)
+
+Changes made after Run 1, from the developer's decisions. Nothing here was measured on real images yet.
+
+- Review loosened: it now flags only obvious AI hallucinations and fatal errors, a clearly missing beard or glasses, or a face that is clearly someone else. Small style differences are ignored.
+- Character sheet no longer free: the wallet must hold the price before it is drawn.
+- Story text: the hen is picked up on page 18 and the escape on page 20 now ends "with his treasures". Pictures unchanged.
+
+### Fix-first
+Check the loosened review on a real book: confirm retries are rare and the cost per book is back under the price.
