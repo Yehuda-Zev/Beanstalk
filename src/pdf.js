@@ -49,7 +49,26 @@ function aboutPage(doc, { title, name, age, color, favorite, face }) {
 }
 
 // pages: [{ n, image(JPEG buffer) and/or big(the enlarged JPEG for the PDF) }], zones: { n: 'top'|'middle'|'bottom' } -> Buffer (PDF)
-async function build({ story, pages, zones = {}, name = '', age = '', color = '', favorite = '', face = null }) {
+const PUBLISHER = process.env.PUBLISHER || 'Yehuda Zev';
+const MIN_PAGES = Number(process.env.MIN_INTERIOR_PAGES || 24);   // Lulu hardcover needs at least 24
+function copyrightPage(doc, story, name) {
+  doc.addPage({ size: [PW, PH], margin: 0 });
+  doc.rect(0, 0, PW, PH).fill(PAPER);
+  const year = new Date().getFullYear();
+  doc.fillColor(INK).font('Times-Bold').fontSize(20).text(story.title, 0, 170, { width: PW, align: 'center' });
+  if (name) doc.font('Times-Italic').fontSize(15).text(`starring ${name}`, 0, 198, { width: PW, align: 'center' });
+  doc.font('Times-Roman').fontSize(12).text([
+    `Copyright \u00a9 ${year} ${PUBLISHER}. All rights reserved.`,
+    `Published by ${PUBLISHER}.`,
+    'Personalized edition. Illustrations created with the help of AI and the story retold for this book.',
+    'No part of this book may be reproduced without permission of the publisher.'].join('\n\n'), 150, 250, { width: PW - 300, align: 'center', lineGap: 2 });
+}
+function closingPage(doc, text) {
+  doc.addPage({ size: [PW, PH], margin: 0 });
+  doc.rect(0, 0, PW, PH).fill(PAPER);
+  if (text) doc.fillColor(BLUE).font('Times-BoldItalic').fontSize(40).text(text, 0, PH / 2 - 24, { width: PW, align: 'center' });
+}
+async function build({ story, pages, zones = {}, name = '' }) {
   const doc = new PDFDocument({ size: [PW, PH], margin: 0, autoFirstPage: false, info: { Title: story.title, Author: 'Storybook' } });
   const chunks = []; doc.on('data', (c) => chunks.push(c));
   const done = new Promise((res, rej) => { doc.on('end', () => res(Buffer.concat(chunks))); doc.on('error', rej); });
@@ -62,13 +81,17 @@ async function build({ story, pages, zones = {}, name = '', age = '', color = ''
     const bigs = await Promise.all(group.map((p) => enlarge(p.image)));
     group.forEach((p, k) => { p.big = bigs[k]; });
   }
+  copyrightPage(doc, story, name);
   for (const p of pages) {
     doc.addPage({ size: [PW, PH], margin: 0 });
     doc.image(p.big, 0, 0, { width: PW, height: PH });
     const sp = story.pages.find((x) => x.n === p.n);
     if (sp && sp.text) textPanel(doc, sp.text, zones[p.n] || sp.zone);
   }
-  aboutPage(doc, { title: story.title, name, age, color, favorite, face });
+  // The story ends; pad with "The End" and blank pages up to the printer's minimum (About Me is on the back cover now).
+  let count = 1 + pages.length;
+  closingPage(doc, 'The End'); count++;
+  while (count < MIN_PAGES) { closingPage(doc, ''); count++; }
   doc.end();
   return done;
 }

@@ -81,12 +81,14 @@ app.use('/api/billing', needUser, require('./src/billing'));
 
 // ---- books ----
 const books = require('./src/book');
+const validate = require('./src/validate');
 const mine = (req, res, next) => (books.owns(+req.params.id, req.session.uid) ? next() : res.status(404).json({ error: 'Not found' }));
-app.post('/api/books', needUser, (req, res, next) => {
+app.post('/api/books', needUser, async (req, res, next) => {
   try {
     const b64 = String(req.body.photo || '').replace(/^data:[^,]+,/, '');
     if (!b64) return res.status(400).json({ error: 'Choose a photo first' });
-    res.json({ id: books.create(req.session.uid, req.body.story, Buffer.from(b64, 'base64'), undefined, { name: req.body.name, age: req.body.age, color: req.body.color, favorite: req.body.favorite }) });
+    const me = await validate.check({ name: req.body.name, age: req.body.age, color: req.body.color, favorite: req.body.favorite });   // nothing is drawn or printed until this passes
+    res.json({ id: books.create(req.session.uid, req.body.story, Buffer.from(b64, 'base64'), undefined, me) });
   } catch (e) { next(e); }
 });
 app.post('/api/books/:id/approve', needUser, mine, (req, res, next) => { try { books.approve(+req.params.id); res.json({ ok: true }); } catch (e) { next(e); } });
