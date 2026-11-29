@@ -7,7 +7,7 @@ const { ZONES } = require('./template');
 const PW = 792, PH = 528;                                 // points
 const PDF_WIDTH = Number(process.env.PDF_WIDTH || 2400);  // pixel width pictures are enlarged to
 const INK = '#2b2a33', BLUE = '#26395f', GOLD = '#c8923a', PAPER = '#fbf5e6';
-
+sharp.cache(false); sharp.concurrency(1);
 const enlarge = (jpg) => sharp(jpg).resize({ width: PDF_WIDTH, kernel: 'lanczos3' }).sharpen({ sigma: 0.6 }).jpeg({ quality: 86 }).toBuffer();
 
 // Largest font size (<= max) at which the text fits the box.
@@ -52,13 +52,13 @@ async function build({ story, pages, zones = {}, name = '', age = '', color = ''
   const doc = new PDFDocument({ size: [PW, PH], margin: 0, autoFirstPage: false, info: { Title: story.title, Author: 'Storybook' } });
   const chunks = []; doc.on('data', (c) => chunks.push(c));
   const done = new Promise((res, rej) => { doc.on('end', () => res(Buffer.concat(chunks))); doc.on('error', rej); });
-  const big = await Promise.all(pages.map((p) => enlarge(p.image)));   // enlarged in parallel
-  pages.forEach((p, i) => {
+    for (const p of pages) {
+    const big = await enlarge(p.image);
     doc.addPage({ size: [PW, PH], margin: 0 });
-    doc.image(big[i], 0, 0, { width: PW, height: PH });
+    doc.image(big, 0, 0, { width: PW, height: PH });
     const sp = story.pages.find((x) => x.n === p.n);
     if (sp && sp.text) textPanel(doc, sp.text, zones[p.n] || sp.zone);
-  });
+  }
   aboutPage(doc, { title: story.title, name, age, color, favorite, face });
   doc.end();
   return done;

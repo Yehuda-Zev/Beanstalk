@@ -14,8 +14,18 @@ const CONCURRENCY = Number(process.env.PAGE_CONCURRENCY || 16);
 const jpeg = (png) => sharp(png).jpeg({ quality: 90 }).toBuffer();
 const thumb = (png) => sharp(png).resize(480).jpeg({ quality: 80 }).toBuffer();
 
-// A server restart kills any run in progress; say so instead of leaving it "running" forever.
-db.prepare("UPDATE books SET status='failed', error='The server restarted while this book was being made.' WHERE status IN ('running','sheeting')").run();
+function giveBack(bookId) {
+  try {
+    const paid = db.prepare("SELECT user_id u FROM transactions WHERE book_id=? AND kind='charge'").get(bookId);
+    const back = db.prepare("SELECT 1 x FROM transactions WHERE book_id=? AND kind='credit'").get(bookId);
+    if (paid && !back) ledger.post(paid.u, 'credit', ledger.PRICE_CENTS, `Book #${bookId} could not be made: price returned`, { bookId });
+  } catch (err) { console.error('credit failed:', err.message); }
+}
+{
+  const stuck = db.prepare("SELECT id FROM books WHERE status IN ('running','sheeting')").all();
+  db.prepare("UPDATE books SET status='failed', error='The server restarted while this book was being made.' WHERE status IN ('running','sheeting')").run();
+  stuck.forEach((b) => giveBack(b.id));
+}
 
 function getState(bookId) {
   const b = db.prepare('SELECT id,user_id,story,status,stage,error,started_at,finished_at,created_at,(pdf IS NOT NULL) has_pdf FROM books WHERE id=?').get(bookId);
@@ -41,11 +51,7 @@ const storyOf = (id) => stories.find((s) => s.id === id);
 function fail(bookId, e) {
   console.error(`book ${bookId} failed:`, e);
   db.prepare("UPDATE books SET status='failed', error=?, finished_at=datetime('now') WHERE id=?").run(String(e.message || e).slice(0, 500), bookId);
-  try {   // the book could not be made: give back the price if it was charged and not yet given back
-    const paid = db.prepare("SELECT user_id u FROM transactions WHERE book_id=? AND kind='charge'").get(bookId);
-    const back = db.prepare("SELECT 1 x FROM transactions WHERE book_id=? AND kind='credit'").get(bookId);
-    if (paid && !back) ledger.post(paid.u, 'credit', ledger.PRICE_CENTS, `Book #${bookId} could not be made: price returned`, { bookId });
-  } catch (err) { console.error('credit failed:', err.message); }
+  giveBack(bookId);
   publish(bookId);
 }
 

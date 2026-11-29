@@ -13,14 +13,14 @@ async function render(){
   const [tx,rf]=await Promise.all([api('/api/billing/transactions'),api('/api/billing/refundable')]);
   $('#out').innerHTML=`<div class=panel><div class=info>Balance</div><div class=bal>${usd(me.balance_cents)}</div>
    <p>Add funds: ${me.fund_options.map(c=>`<button class=sec data-f=${c}>${usd(c)}</button>`).join(' ')}</p>
-   <p class=hint>Each book costs ${usd(me.price_cents)}. <button class=sec id=dc>Simulate document</button> <button class=sec id=dg>Dev: add $10 free</button></p>
+   <p class=hint>Each book costs ${usd(me.price_cents)}. ${me.dev?' <button class=sec id=dc>Simulate document</button> <button class=sec id=dg>Dev: add $10 free</button>':''}</p>
    ${rf.length?`<p>Refund: ${rf.map(r=>`<button class=sec data-r=${r.id}>Refund ${usd(r.remaining_cents)} (payment #${r.id})</button>`).join(' ')}</p>`:''}</div>
    <div class=step>History</div><div class=panel style="text-align:left;overflow-x:auto"><table><tr><th>When<th>Type<th>Cause<th>Amount</tr>
    ${tx.map(t=>`<tr><td>${t.created_at}<td>${t.kind}<td>${t.cause}<td class=${t.amount_cents<0?'neg':'pos'}>${usd(t.amount_cents)}</tr>`).join('')||'<tr><td colspan=4>No transactions yet'}</table></div>`;
   document.querySelectorAll('[data-f]').forEach(b=>b.onclick=async()=>{location=(await api('/api/billing/checkout',{amount_cents:+b.dataset.f})).url});
   document.querySelectorAll('[data-r]').forEach(b=>b.onclick=async()=>{await api('/api/billing/refund',{tx_id:+b.dataset.r}).catch(e=>alert(e.message));render()});
-  $('#dg').onclick=async()=>{await api('/api/billing/dev/grant',{});render()};
-  $('#dc').onclick=async()=>{await api('/api/billing/dev/charge',{}).catch(e=>alert(e.message));render()};
+if($('#dg'))$('#dg').onclick=async()=>{await api('/api/billing/dev/grant',{});render()};
+if($('#dc'))$('#dc').onclick=async()=>{await api('/api/billing/dev/charge',{}).catch(e=>alert(e.message));render()};
 }
 render();
 </script></body></html>
