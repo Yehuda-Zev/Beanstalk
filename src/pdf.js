@@ -7,7 +7,7 @@ const { ZONES } = require('./template');
 const PW = 792, PH = 528;                                 // points
 const PDF_WIDTH = Number(process.env.PDF_WIDTH || 2400);  // pixel width pictures are enlarged to
 const INK = '#2b2a33', BLUE = '#26395f', GOLD = '#c8923a', PAPER = '#fbf5e6';
-sharp.cache(false); sharp.concurrency(1);
+sharp.cache(false);
 const enlarge = (jpg) => sharp(jpg).resize({ width: PDF_WIDTH, kernel: 'lanczos3' }).sharpen({ sigma: 0.6 }).jpeg({ quality: 86 }).toBuffer();
 
 // Largest font size (<= max) at which the text fits the box.
