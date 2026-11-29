@@ -48,25 +48,28 @@ function aboutPage(doc, { title, name, age, color, favorite, face }) {
   doc.fillColor('#6f6a5d').font('Times-Italic').fontSize(13).text('Made with Storybook', 0, PH - 56, { width: PW, align: 'center' });
 }
 
-// pages: [{ n, image(JPEG buffer) }], zones: { n: 'top'|'middle'|'bottom' } -> Buffer (PDF)
+// pages: [{ n, image(JPEG buffer) and/or big(the enlarged JPEG for the PDF) }], zones: { n: 'top'|'middle'|'bottom' } -> Buffer (PDF)
 async function build({ story, pages, zones = {}, name = '', age = '', color = '', favorite = '', face = null }) {
   const doc = new PDFDocument({ size: [PW, PH], margin: 0, autoFirstPage: false, info: { Title: story.title, Author: 'Storybook' } });
   const chunks = []; doc.on('data', (c) => chunks.push(c));
   const done = new Promise((res, rej) => { doc.on('end', () => res(Buffer.concat(chunks))); doc.on('error', rej); });
-  // A few pages at a time (in order): fast, but never all 20 full-size images in memory at once.
+  // Pages that already carry a ready-enlarged picture (p.big, made while the book was being drawn) need no work here.
+  // Any others are enlarged a few at a time, so we never hold all 20 full-size images in memory at once.
+  const need = pages.filter((p) => !p.big);
   const BATCH = Number(process.env.PDF_PARALLEL || 4);
-  for (let i = 0; i < pages.length; i += BATCH) {
-    const group = pages.slice(i, i + BATCH);
+  for (let i = 0; i < need.length; i += BATCH) {
+    const group = need.slice(i, i + BATCH);
     const bigs = await Promise.all(group.map((p) => enlarge(p.image)));
-    group.forEach((p, k) => {
-      doc.addPage({ size: [PW, PH], margin: 0 });
-      doc.image(bigs[k], 0, 0, { width: PW, height: PH });
-      const sp = story.pages.find((x) => x.n === p.n);
-      if (sp && sp.text) textPanel(doc, sp.text, zones[p.n] || sp.zone);
-    });
+    group.forEach((p, k) => { p.big = bigs[k]; });
+  }
+  for (const p of pages) {
+    doc.addPage({ size: [PW, PH], margin: 0 });
+    doc.image(p.big, 0, 0, { width: PW, height: PH });
+    const sp = story.pages.find((x) => x.n === p.n);
+    if (sp && sp.text) textPanel(doc, sp.text, zones[p.n] || sp.zone);
   }
   aboutPage(doc, { title: story.title, name, age, color, favorite, face });
   doc.end();
   return done;
 }
-module.exports = { build };
+module.exports = { build, enlarge };

@@ -101,6 +101,7 @@ async function pagesPhase(bookId, story, childId, { child = realChild } = {}) {
     db.prepare(`UPDATE page_images SET ${keys.map((k) => k + '=?').join(',')} WHERE book_id=? AND page=?`).run(...keys.map((k) => fields[k]), bookId, n);
     publish(bookId);
   };
+  const bigs = new Map();   // page number -> the picture already enlarged for the PDF
   const doPage = async (page) => {
     const n = page.n;
     try {
@@ -108,11 +109,13 @@ async function pagesPhase(bookId, story, childId, { child = realChild } = {}) {
       let png, attempts = [], chosen = 0, prepared = null;
       if (page.hidden) { png = bg.image(story.id, n); }   // the hero is not on this page: the approved picture is used as is
       else {
-        const r = await child.swapHead(story.id, n, childId, { track, prepare: (p) => Promise.all([jpeg(p), thumb(p)]), onAttempt: (i, phase) => setPage(n, { status: 'working', attempts: i, verdict: JSON.stringify({ phase }) }) });
+        const r = await child.swapHead(story.id, n, childId, { track, prepare: async (p) => { const j = await jpeg(p); const [t, big] = await Promise.all([thumb(p), pdfmaker.enlarge(j)]); return [j, t, big]; }, onAttempt: (i, phase) => setPage(n, { status: 'working', attempts: i, verdict: JSON.stringify({ phase }) }) });
         png = r.png; attempts = r.attempts; chosen = r.chosen; prepared = r.prepared;
       }
       const best = attempts.find((a) => a.n === chosen);
-      const [img, thb] = prepared ? await prepared : await Promise.all([jpeg(png), thumb(png)]);
+      let [img, thb, big] = prepared ? await prepared : await Promise.all([jpeg(png), thumb(png)]);
+      if (!big) big = await pdfmaker.enlarge(img);   // pages with no head swap, or a fallback: enlarge now, still inside the parallel phase
+      bigs.set(n, big);
       setPage(n, { image: img, thumb: thb, status: 'done', attempts: attempts.length, chosen_attempt: chosen || null,
         passed: page.hidden ? 1 : best && best.pass ? 1 : 0, verdict: JSON.stringify(attempts) });
     } catch (e) {
@@ -125,21 +128,27 @@ async function pagesPhase(bookId, story, childId, { child = realChild } = {}) {
   const bad = db.prepare("SELECT COUNT(*) c FROM page_images WHERE book_id=? AND status!='done'").get(bookId).c;
   if (bad) throw new Error(`${bad} page(s) could not be made. Try again.`);
   setStage(bookId, 'Binding the book');
-  const rows = db.prepare('SELECT page n, image FROM page_images WHERE book_id=? ORDER BY page').all(bookId).map((r) => ({ n: r.n, image: Buffer.from(r.image) }));
+  const tb = Date.now();
+  const pageImg = (n) => { const r = db.prepare('SELECT image FROM page_images WHERE book_id=? AND page=?').get(bookId, n); return Buffer.from(r.image); };
+  const ready = story.pages.every((p) => bigs.has(p.n));   // normal case: every page was enlarged as it finished
+  const rows = ready ? [...story.pages].sort((a, b) => a.n - b.n).map((p) => ({ n: p.n, big: bigs.get(p.n) }))
+    : db.prepare('SELECT page n, image FROM page_images WHERE book_id=? ORDER BY page').all(bookId).map((r) => ({ n: r.n, image: Buffer.from(r.image), big: bigs.get(r.n) }));
   const zones = Object.fromEntries(bg.list(story.id).filter((r) => r.chosen).map((r) => [r.n, r.chosen]));
   // About Me portrait: the cartoon head as it appears on the first page that shows the hero (cropped from the finished picture).
   let face = null;
   const hp = child.headOf && story.pages.find((p) => !p.hidden && child.headOf(story.id, p.n));
   if (hp) {
-    const row = rows.find((r) => r.n === hp.n), meta = await sharp(row.image).metadata(), box = child.headOf(story.id, hp.n);
+    const row = { image: pageImg(hp.n) }, meta = await sharp(row.image).metadata(), box = child.headOf(story.id, hp.n);
     const side = Math.round(Math.min(meta.width, meta.height, Math.max(box.w * meta.width, box.h * meta.height) * 1.7));   // head, hair and a little neck
     const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
     const rect = { left: Math.round(cl((box.x + box.w / 2) * meta.width - side / 2, 0, meta.width - side)), top: Math.round(cl((box.y + box.h / 2) * meta.height - side / 2, 0, meta.height - side)), width: side, height: side };
     face = await sharp(row.image).extract(rect).resize(512, 512).png().toBuffer();
   }
   const me = db.prepare('SELECT child_name n, child_age a, child_color c, child_fav f FROM books WHERE id=?').get(bookId) || {};
+  const tp = Date.now();
   const pdf = await pdfmaker.build({ story, pages: rows, zones, name: me.n || '', age: me.a || '', color: me.c || '', favorite: me.f || '', face });
   db.prepare("UPDATE books SET pdf=?, status='done', stage='Done', finished_at=datetime('now') WHERE id=?").run(pdf, bookId);
+  console.log(`book ${bookId} binding: prep ${tp - tb} ms, pdf ${Date.now() - tp - 0} ms (incl. save), ${(pdf.length / 1e6).toFixed(1)} MB`);
   console.log(`book ${bookId} done in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
   publish(bookId);
 }
