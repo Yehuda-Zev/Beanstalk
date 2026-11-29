@@ -8,6 +8,7 @@ const realChild = require('./child');
 const { costMicros } = require('./pricing');
 const ledger = require('./ledger');
 const pdfmaker = require('./pdf');
+const coverMaker = require('./cover');
 
 const bus = new EventEmitter(); bus.setMaxListeners(0);
 const CONCURRENCY = Number(process.env.PAGE_CONCURRENCY || 16);
@@ -33,7 +34,7 @@ function giveBack(bookId) {
 }
 
 function getState(bookId) {
-  const b = db.prepare('SELECT id,user_id,story,status,stage,error,started_at,finished_at,created_at,(pdf IS NOT NULL) has_pdf FROM books WHERE id=?').get(bookId);
+  const b = db.prepare('SELECT id,user_id,story,status,stage,error,started_at,finished_at,created_at,(pdf IS NOT NULL) has_pdf,(cover_pdf IS NOT NULL) has_cover,COALESCE(pdf_approved,0) pdf_approved FROM books WHERE id=?').get(bookId);
   if (!b) return null;
   const pages = db.prepare('SELECT page n,status,attempts,chosen_attempt chosen,passed,verdict FROM page_images WHERE book_id=? ORDER BY page').all(bookId)
     .map((p) => ({ ...p, passed: p.passed == null ? null : !!p.passed, verdict: p.verdict ? JSON.parse(p.verdict) : null }));
@@ -43,7 +44,7 @@ function getState(bookId) {
   const seconds = b.started_at && b.finished_at ? Math.round((Date.parse(b.finished_at + 'Z') - Date.parse(b.started_at + 'Z')) / 1000) : null;
   const cost = db.prepare('SELECT COALESCE(SUM(cost_micros),0) c, COUNT(*) n FROM api_costs WHERE book_id=?').get(bookId);
   const by = db.prepare('SELECT call_type t, COUNT(*) n, SUM(cost_micros) c FROM api_costs WHERE book_id=? GROUP BY call_type').all(bookId);
-  return { ...b, has_pdf: !!b.has_pdf, price_cents: ledger.PRICE_CENTS, pages, done, total: pages.length, percent, seconds, cost_micros: cost.c, api_calls: cost.n, cost_by: by };
+  return { ...b, has_pdf: !!b.has_pdf, has_cover: !!b.has_cover, pdf_approved: !!b.pdf_approved, price_cents: ledger.PRICE_CENTS, pages, done, total: pages.length, percent, seconds, cost_micros: cost.c, api_calls: cost.n, cost_by: by };
 }
 const publish = (bookId) => { const s = getState(bookId); if (s) bus.emit('book:' + bookId, s); };
 const setStage = (bookId, stage) => { db.prepare('UPDATE books SET stage=? WHERE id=?').run(stage, bookId); publish(bookId); };
@@ -146,16 +147,20 @@ async function pagesPhase(bookId, story, childId, { child = realChild } = {}) {
   }
   const me = db.prepare('SELECT child_name n, child_age a, child_color c, child_fav f FROM books WHERE id=?').get(bookId) || {};
   const tp = Date.now();
-  const pdf = await pdfmaker.build({ story, pages: rows, zones, name: me.n || '', age: me.a || '', color: me.c || '', favorite: me.f || '', face });
-  db.prepare("UPDATE books SET pdf=?, status='done', stage='Done', finished_at=datetime('now') WHERE id=?").run(pdf, bookId);
+  const [pdf, cover] = await Promise.all([
+    pdfmaker.build({ story, pages: rows, zones, name: me.n || '' }),
+    coverMaker.build({ story, name: me.n || '', age: me.a || '', color: me.c || '', favorite: me.f || '', face, dims: coverMaker.LULU_DIMS })]);
+  db.prepare("UPDATE books SET pdf=?, cover_pdf=?, pdf_approved=0, status='done', stage='Done', finished_at=datetime('now') WHERE id=?").run(pdf, cover, bookId);
   console.log(`book ${bookId} binding: prep ${tp - tb} ms, pdf ${Date.now() - tp - 0} ms (incl. save), ${(pdf.length / 1e6).toFixed(1)} MB`);
   console.log(`book ${bookId} done in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
   publish(bookId);
 }
+const coverOf = (bookId) => { const r = db.prepare('SELECT cover_pdf FROM books WHERE id=?').get(bookId); return r && r.cover_pdf ? Buffer.from(r.cover_pdf) : null; };
+const approvePdf = (bookId) => { const r = db.prepare("UPDATE books SET pdf_approved=1 WHERE id=? AND status='done' AND pdf IS NOT NULL AND cover_pdf IS NOT NULL").run(bookId); if (!r.changes) throw Object.assign(new Error('The book is not ready to approve yet'), { status: 400 }); };
 const pdfOf = (bookId) => { const r = db.prepare('SELECT pdf FROM books WHERE id=?').get(bookId); return r && r.pdf ? Buffer.from(r.pdf) : null; };
 const sheetImage = (bookId) => { const b = db.prepare('SELECT child_sheet_id FROM books WHERE id=?').get(bookId); return b && b.child_sheet_id ? realChild.sheetOf(b.child_sheet_id) : null; };
 
 const owns = (bookId, userId) => { const r = db.prepare('SELECT user_id FROM books WHERE id=?').get(bookId); return !!r && r.user_id === userId; };
 const list = (userId) => db.prepare('SELECT id,story,status,stage,created_at FROM books WHERE user_id=? ORDER BY id DESC LIMIT 30').all(userId);
 const pageImage = (bookId, n, which) => { const r = db.prepare(`SELECT ${which === 'thumb' ? 'thumb' : 'image'} AS b FROM page_images WHERE book_id=? AND page=?`).get(bookId, n); return r && r.b && Buffer.from(r.b); };
-module.exports = { pdfOf, create, approve, redoSheet, sheetImage, getState, owns, list, pageImage, bus };
+module.exports = { coverOf, approvePdf, pdfOf, create, approve, redoSheet, sheetImage, getState, owns, list, pageImage, bus };

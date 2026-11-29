@@ -82,6 +82,7 @@ app.use('/api/billing', needUser, require('./src/billing'));
 // ---- books ----
 const books = require('./src/book');
 const validate = require('./src/validate');
+const orders = require('./src/orders');
 const mine = (req, res, next) => (books.owns(+req.params.id, req.session.uid) ? next() : res.status(404).json({ error: 'Not found' }));
 app.post('/api/books', needUser, async (req, res, next) => {
   try {
@@ -99,6 +100,13 @@ app.get('/api/books/:id/pdf', needUser, mine, (req, res) => {
   const st = books.getState(+req.params.id);
   res.set('Content-Disposition', `attachment; filename="${(require('./src/stories').find((x) => x.id === st.story) || {}).title || 'storybook'}.pdf"`).type('pdf').send(b);
 });
+app.get('/api/books/:id/cover.pdf', needUser, mine, (req, res) => { const b = books.coverOf(+req.params.id); b ? res.type('pdf').send(b) : res.sendStatus(404); });
+app.get('/api/books/:id/view.pdf', needUser, mine, (req, res) => { const b = books.pdfOf(+req.params.id); b ? res.set('Content-Disposition', 'inline').type('pdf').send(b) : res.sendStatus(404); });
+app.post('/api/books/:id/approve-pdf', needUser, mine, (req, res, next) => { try { books.approvePdf(+req.params.id); res.json({ ok: true }); } catch (e) { next(e); } });
+app.get('/api/books/:id/order', needUser, mine, async (req, res, next) => { try { res.json({ price_cents: orders.PRICE_CENTS, order: await orders.status(req.session.uid, +req.params.id) }); } catch (e) { next(e); } });
+app.post('/api/books/:id/order', needUser, mine, async (req, res, next) => { try { res.json({ order: await orders.place(req.session.uid, +req.params.id, req.body.address) }); } catch (e) { next(e); } });
+// Lulu downloads the two PDFs from here. The long random token in the address is the only key.
+app.get('/files/:token/:which(cover.pdf|interior.pdf)', (req, res) => { const f = orders.fileFor(req.params.token, req.params.which); f ? res.set('Cache-Control', 'private, no-store').type('pdf').send(f) : res.sendStatus(404); });
 app.get('/api/books', needUser, (req, res) => res.json(books.list(req.session.uid)));
 app.get('/api/books/:id', needUser, mine, (req, res) => res.json(books.getState(+req.params.id)));
 app.get('/api/books/:id/events', needUser, mine, (req, res) => {

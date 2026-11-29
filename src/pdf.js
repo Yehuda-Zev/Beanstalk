@@ -4,7 +4,7 @@ const PDFDocument = require('pdfkit');
 const sharp = require('sharp');
 const { ZONES } = require('./template');
 
-const PW = 792, PH = 528;                                 // points
+const PW = 792, PH = 612, IMG_H = 528, OFF = (PH - IMG_H) / 2;   // points: Lulu 11 x 8.5 in page; the 3:2 picture sits in the middle with paper above and below
 const PDF_WIDTH = Number(process.env.PDF_WIDTH || 2400);  // pixel width pictures are enlarged to
 const INK = '#2b2a33', BLUE = '#26395f', GOLD = '#c8923a', PAPER = '#fbf5e6';
 
@@ -18,7 +18,7 @@ function fit(doc, text, w, h, max = 28, min = 12) {
 }
 function textPanel(doc, text, zone) {
   const z = ZONES[zone] || ZONES.bottom, pad = 16;
-  const x = z.x * PW, y = z.y * PH, w = z.w * PW, h = z.h * PH;
+  const x = z.x * PW, y = OFF + z.y * IMG_H, w = z.w * PW, h = z.h * IMG_H;
   doc.save().fillOpacity(0.88).roundedRect(x, y, w, h, 14).fill('#fffaf0').restore();
   doc.save().strokeOpacity(0.5).lineWidth(1).roundedRect(x, y, w, h, 14).stroke(GOLD).restore();
   doc.fillColor(INK).font('Times-Roman');
@@ -84,7 +84,8 @@ async function build({ story, pages, zones = {}, name = '' }) {
   copyrightPage(doc, story, name);
   for (const p of pages) {
     doc.addPage({ size: [PW, PH], margin: 0 });
-    doc.image(p.big, 0, 0, { width: PW, height: PH });
+    doc.rect(0, 0, PW, PH).fill(PAPER);
+    doc.image(p.big, 0, OFF, { width: PW, height: IMG_H });
     const sp = story.pages.find((x) => x.n === p.n);
     if (sp && sp.text) textPanel(doc, sp.text, zones[p.n] || sp.zone);
   }

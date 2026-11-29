@@ -4,6 +4,8 @@ const PDFDocument = require('pdfkit');
 const fs = require('fs');
 const path = require('path');
 
+// Lulu cover for 11 x 8.5 in case wrap, 24 pages: 1728 x 738 pt, spine 18 pt, 63 pt (wrap + bleed) around the trim. Ask print.coverDimensions for other page counts.
+const LULU_DIMS = { width: 1728, height: 738, spine: 18, safe: 81 };
 const GOLD = '#c8923a', CREAM = '#fbf5e6';
 const THEME = { beanstalk: { bg: '#1f4d36', art: 'jack' }, red: { bg: '#6b1f2a', art: 'red' } };
 const artOf = (id) => fs.readFileSync(path.join(__dirname, '..', 'seed', 'covers', THEME[id].art + '.png'));
@@ -65,4 +67,4 @@ function build({ story, name, age = '', color = '', favorite = '', face = null, 
   doc.end();
   return done;
 }
-module.exports = { build, THEME };
+module.exports = { build, THEME, LULU_DIMS };

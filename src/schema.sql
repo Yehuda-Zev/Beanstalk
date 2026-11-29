@@ -66,3 +66,18 @@ CREATE TABLE IF NOT EXISTS child_sheets (
   sheet BLOB,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS print_orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  book_id INTEGER NOT NULL REFERENCES books(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  status TEXT NOT NULL DEFAULT 'placing',
+  price_cents INTEGER NOT NULL,
+  file_token TEXT NOT NULL,
+  address TEXT NOT NULL,
+  lulu_job_id TEXT,
+  lulu_status TEXT,
+  lulu_cost TEXT,
+  error TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
