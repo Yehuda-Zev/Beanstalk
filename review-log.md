@@ -47,3 +47,5 @@ Changes made after Run 1, from the developer's decisions. Nothing here was measu
 
 ### Fix-first
 Check the loosened review on a real book: confirm retries are rare and the cost per book is back under the price.
+
+- Sessions now live in SQLite (`src/sessionstore.js`) instead of memory. Tested locally: signed in, restarted the server, still signed in.
