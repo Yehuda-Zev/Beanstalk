@@ -28,6 +28,8 @@ function giveBack(bookId) {
   const stuck = db.prepare("SELECT id FROM books WHERE status IN ('running','sheeting')").all();
   db.prepare("UPDATE books SET status='failed', error='The server restarted while this book was being made.' WHERE status IN ('running','sheeting')").run();
   stuck.forEach((b) => giveBack(b.id));
+  // Catch-up: any failed book that was charged and never credited (safe to repeat; giveBack skips books already credited).
+  db.prepare("SELECT id FROM books WHERE status='failed'").all().forEach((b) => giveBack(b.id));
 }
 
 function getState(bookId) {
