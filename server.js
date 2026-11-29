@@ -3,6 +3,7 @@ const express = require('express');
 const session = require('express-session');
 const db = require('./src/db');
 
+require('./src/seed').run();
 const app = express();
 app.use(express.json({ limit: '25mb' }));
 if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);   // behind the host's proxy: needed for secure cookies

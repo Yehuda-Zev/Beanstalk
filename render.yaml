@@ -1,0 +1,36 @@
+# Render Blueprint: one always-on web service with a persistent disk for the SQLite database.
+services:
+  - type: web
+    name: storybook
+    runtime: node
+    plan: starter
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    disk:
+      name: data
+      mountPath: /data
+      sizeGB: 5
+    envVars:
+      - key: NODE_VERSION
+        value: 22.14.0
+      - key: NODE_ENV
+        value: production
+      - key: SQLITE_PATH
+        value: /data/app.sqlite
+      - key: AI_REVIEW
+        value: "on"
+      - key: FACE_QUALITY
+        value: low
+      - key: BASE_URL
+        sync: false        # your Render address, e.g. https://storybook-xxxx.onrender.com
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false        # the class sk_test_ key
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
