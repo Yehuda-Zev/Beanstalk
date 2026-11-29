@@ -14,6 +14,7 @@ const CONCURRENCY = Number(process.env.PAGE_CONCURRENCY || 16);
 const jpeg = (png) => sharp(png).jpeg({ quality: 90 }).toBuffer();
 const thumb = (png) => sharp(png).resize(480).jpeg({ quality: 80 }).toBuffer();
 
+// Give the price back if the book was charged and not yet refunded (safe to call twice).
 function giveBack(bookId) {
   try {
     const paid = db.prepare("SELECT user_id u FROM transactions WHERE book_id=? AND kind='charge'").get(bookId);
@@ -21,6 +22,8 @@ function giveBack(bookId) {
     if (paid && !back) ledger.post(paid.u, 'credit', ledger.PRICE_CENTS, `Book #${bookId} could not be made: price returned`, { bookId });
   } catch (err) { console.error('credit failed:', err.message); }
 }
+
+// A server restart kills any run in progress; say so, and give the price back, instead of leaving it "running" forever.
 {
   const stuck = db.prepare("SELECT id FROM books WHERE status IN ('running','sheeting')").all();
   db.prepare("UPDATE books SET status='failed', error='The server restarted while this book was being made.' WHERE status IN ('running','sheeting')").run();
@@ -51,7 +54,7 @@ const storyOf = (id) => stories.find((s) => s.id === id);
 function fail(bookId, e) {
   console.error(`book ${bookId} failed:`, e);
   db.prepare("UPDATE books SET status='failed', error=?, finished_at=datetime('now') WHERE id=?").run(String(e.message || e).slice(0, 500), bookId);
-  giveBack(bookId);
+  giveBack(bookId);   // the book could not be made: return the price if it was charged
   publish(bookId);
 }
 
@@ -100,14 +103,15 @@ async function pagesPhase(bookId, story, childId, { child = realChild } = {}) {
     const n = page.n;
     try {
       setPage(n, { status: 'working' });
-      let png, attempts = [], chosen = 0;
+      let png, attempts = [], chosen = 0, prepared = null;
       if (page.hidden) { png = bg.image(story.id, n); }   // the hero is not on this page: the approved picture is used as is
       else {
-        const r = await child.swapHead(story.id, n, childId, { track, onAttempt: (i, phase) => setPage(n, { status: 'working', attempts: i, verdict: JSON.stringify({ phase }) }) });
-        png = r.png; attempts = r.attempts; chosen = r.chosen;
+        const r = await child.swapHead(story.id, n, childId, { track, prepare: (p) => Promise.all([jpeg(p), thumb(p)]), onAttempt: (i, phase) => setPage(n, { status: 'working', attempts: i, verdict: JSON.stringify({ phase }) }) });
+        png = r.png; attempts = r.attempts; chosen = r.chosen; prepared = r.prepared;
       }
       const best = attempts.find((a) => a.n === chosen);
-      setPage(n, { image: await jpeg(png), thumb: await thumb(png), status: 'done', attempts: attempts.length, chosen_attempt: chosen || null,
+      const [img, thb] = prepared ? await prepared : await Promise.all([jpeg(png), thumb(png)]);
+      setPage(n, { image: img, thumb: thb, status: 'done', attempts: attempts.length, chosen_attempt: chosen || null,
         passed: page.hidden ? 1 : best && best.pass ? 1 : 0, verdict: JSON.stringify(attempts) });
     } catch (e) {
       console.error(`book ${bookId} page ${n}:`, e.message);
