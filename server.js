@@ -95,13 +95,15 @@ app.post('/api/books', needUser, async (req, res, next) => {
 app.post('/api/books/:id/approve', needUser, mine, (req, res, next) => { try { books.approve(+req.params.id); res.json({ ok: true }); } catch (e) { next(e); } });
 app.post('/api/books/:id/redo-sheet', needUser, mine, (req, res, next) => { try { books.redoSheet(+req.params.id); res.json({ ok: true }); } catch (e) { next(e); } });
 app.get('/api/books/:id/sheet', needUser, mine, (req, res) => { const b = books.sheetImage(+req.params.id); b ? res.set('Cache-Control', 'no-store').type('png').send(b) : res.sendStatus(404); });
-app.get('/api/books/:id/pdf', needUser, mine, (req, res) => {
-  const b = books.pdfOf(+req.params.id); if (!b) return res.sendStatus(404);
-  const st = books.getState(+req.params.id);
-  res.set('Content-Disposition', `attachment; filename="${(require('./src/stories').find((x) => x.id === st.story) || {}).title || 'storybook'}.pdf"`).type('pdf').send(b);
+app.get('/api/books/:id/pdf', needUser, mine, async (req, res, next) => {
+  try {
+    const b = await books.fullPdfOf(+req.params.id); if (!b) return res.sendStatus(404);   // front cover, story pages, back cover
+    const st = books.getState(+req.params.id);
+    res.set('Content-Disposition', `attachment; filename="${(require('./src/stories').find((x) => x.id === st.story) || {}).title || 'storybook'}.pdf"`).type('pdf').send(b);
+  } catch (e) { next(e); }
 });
 app.get('/api/books/:id/cover.pdf', needUser, mine, (req, res) => { const b = books.coverOf(+req.params.id); b ? res.type('pdf').send(b) : res.sendStatus(404); });
-app.get('/api/books/:id/view.pdf', needUser, mine, (req, res) => { const b = books.pdfOf(+req.params.id); b ? res.set('Content-Disposition', 'inline').type('pdf').send(b) : res.sendStatus(404); });
+app.get('/api/books/:id/view.pdf', needUser, mine, async (req, res, next) => { try { const b = await books.fullPdfOf(+req.params.id); b ? res.set('Content-Disposition', 'inline').type('pdf').send(b) : res.sendStatus(404); } catch (e) { next(e); } });
 app.post('/api/books/:id/approve-pdf', needUser, mine, (req, res, next) => { try { books.approvePdf(+req.params.id); res.json({ ok: true }); } catch (e) { next(e); } });
 app.get('/api/books/:id/order', needUser, mine, async (req, res, next) => { try { res.json({ price_cents: orders.PRICE_CENTS, order: await orders.status(req.session.uid, +req.params.id) }); } catch (e) { next(e); } });
 app.post('/api/books/:id/order', needUser, mine, async (req, res, next) => { try { res.json({ order: await orders.place(req.session.uid, +req.params.id, req.body.address) }); } catch (e) { next(e); } });

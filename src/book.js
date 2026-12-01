@@ -157,10 +157,11 @@ async function pagesPhase(bookId, story, childId, { child = realChild } = {}) {
 }
 const coverOf = (bookId) => { const r = db.prepare('SELECT cover_pdf FROM books WHERE id=?').get(bookId); return r && r.cover_pdf ? Buffer.from(r.cover_pdf) : null; };
 const approvePdf = (bookId) => { const r = db.prepare("UPDATE books SET pdf_approved=1 WHERE id=? AND status='done' AND pdf IS NOT NULL AND cover_pdf IS NOT NULL").run(bookId); if (!r.changes) throw Object.assign(new Error('The book is not ready to approve yet'), { status: 400 }); };
+const fullPdfOf = async (bookId) => { const r = db.prepare('SELECT pdf, cover_pdf FROM books WHERE id=?').get(bookId); if (!r || !r.pdf) return null; return require('./fullbook').withCovers(Buffer.from(r.pdf), r.cover_pdf ? Buffer.from(r.cover_pdf) : null); };
 const pdfOf = (bookId) => { const r = db.prepare('SELECT pdf FROM books WHERE id=?').get(bookId); return r && r.pdf ? Buffer.from(r.pdf) : null; };
 const sheetImage = (bookId) => { const b = db.prepare('SELECT child_sheet_id FROM books WHERE id=?').get(bookId); return b && b.child_sheet_id ? realChild.sheetOf(b.child_sheet_id) : null; };
 
 const owns = (bookId, userId) => { const r = db.prepare('SELECT user_id FROM books WHERE id=?').get(bookId); return !!r && r.user_id === userId; };
 const list = (userId) => db.prepare('SELECT id,story,status,stage,created_at FROM books WHERE user_id=? ORDER BY id DESC LIMIT 30').all(userId);
 const pageImage = (bookId, n, which) => { const r = db.prepare(`SELECT ${which === 'thumb' ? 'thumb' : 'image'} AS b FROM page_images WHERE book_id=? AND page=?`).get(bookId, n); return r && r.b && Buffer.from(r.b); };
-module.exports = { coverOf, approvePdf, pdfOf, create, approve, redoSheet, sheetImage, getState, owns, list, pageImage, bus };
+module.exports = { coverOf, approvePdf, pdfOf, fullPdfOf, create, approve, redoSheet, sheetImage, getState, owns, list, pageImage, bus };

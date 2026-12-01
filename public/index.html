@@ -44,7 +44,7 @@
  </div>
 
  <section id=prog class="panel hidden" aria-live=polite>
-  <div><span class=stage id=stage></span> <span id=pct class=info></span></div><div id=bar><div id=fill></div></div><p class=actions><a class=seal id=dl style="display:none">Download the PDF</a> <button class=linkbtn id=again type=button style="display:none">Make another book</button></p>
+  <div><span class=stage id=stage></span> <span id=pct class=info></span></div><div id=bar><div id=fill></div></div><p class=actions><a class=seal id=dl style="display:none">Download the PDF (cover to cover)</a> <button class=linkbtn id=again type=button style="display:none">Make another book</button></p>
  </section>
 
  <section id=review class="panel hidden">
@@ -58,9 +58,7 @@
 
  <section id=print class="panel hidden">
   <h2>Order a printed copy</h2>
-  <p class=hint>A real hardcover, printed and mailed to you. <b>Test mode:</b> the order goes to the printer's sandbox, so no book is made or shipped. Look through the cover and the book first. Nothing is ordered until you approve.</p>
-  <div style="display:grid;gap:10px;margin:10px 0"><iframe id=covfr title="Cover" style="width:100%;height:230px;border:1px solid var(--line,#c9b88f);background:#fff"></iframe><iframe id=bookfr title="Book" style="width:100%;height:420px;border:1px solid var(--line,#c9b88f);background:#fff"></iframe></div>
-  <div class=actions id=apprrow><button class=seal id=apprpdf type=button>The cover and book look right: approve</button></div>
+  <p class=hint>A real hardcover, printed and mailed to you. <b>Test mode:</b> the order goes to the printer's sandbox, so no book is made or shipped. Download the PDF above and look through it, front cover to back cover. Nothing is ordered until you press the order button below.</p>
   <div id=addr class=hidden>
    <div class=step>Where should it be sent? (US addresses only)</div>
    <label class=field><span>Name</span><input id=a_name maxlength=60 placeholder="Who gets the book" autocomplete=name></label>
@@ -111,17 +109,15 @@ function render(s){
 
 async function loadOrder(s){
   hide('#print',s.status!=='done'||!s.has_cover);if(s.status!=='done'||!s.has_cover)return;
-  if(window.printFor!==s.id){window.printFor=s.id;$('#covfr').src=`/api/books/${s.id}/cover.pdf#toolbar=0`;$('#bookfr').src=`/api/books/${s.id}/view.pdf`}
-  let o;try{o=await api(`/api/books/${s.id}/order`)}catch(e){return}
+    let o;try{o=await api(`/api/books/${s.id}/order`)}catch(e){return}
   const ord=o.order,price='$'+(o.price_cents/100).toFixed(2);
-  hide('#apprrow',s.pdf_approved||!!ord);hide('#addr',!s.pdf_approved||(ord&&ord.status!=='failed'));
+  hide('#addr',ord&&ord.status!=='failed');
   $('#orderbtn').textContent=`Order the printed book · ${price}`;
   $('#orderhint').textContent=`${price} comes out of your wallet, shipping included. If the printer refuses the order, it goes back.`;
   $('#orderstat').textContent=ord&&ord.status==='ordered'?`Ordered (sandbox). Printer status: ${ord.lulu_status||'created'} · job ${ord.lulu_job_id}`:ord&&ord.status==='failed'?'The last order could not be placed and your wallet was not charged.':'';
 }
-$('#apprpdf').onclick=async()=>{try{await api(`/api/books/${window.curBook}/approve-pdf`,{});loadOrder({id:window.curBook,status:'done',has_cover:true,pdf_approved:true})}catch(e){$('#orderr').textContent=e.message}};
 $('#orderbtn').onclick=async()=>{$('#orderr').textContent='';$('#orderbtn').disabled=true;
- try{await api(`/api/books/${window.curBook}/order`,{address:{name:$('#a_name').value,street1:$('#a_street1').value,street2:$('#a_street2').value,city:$('#a_city').value,state_code:$('#a_state').value,postcode:$('#a_zip').value,phone_number:$('#a_phone').value}});
+ try{await api(`/api/books/${window.curBook}/approve-pdf`,{});await api(`/api/books/${window.curBook}/order`,{address:{name:$('#a_name').value,street1:$('#a_street1').value,street2:$('#a_street2').value,city:$('#a_city').value,state_code:$('#a_state').value,postcode:$('#a_zip').value,phone_number:$('#a_phone').value}});
   loadBalance();loadOrder({id:window.curBook,status:'done',has_cover:true,pdf_approved:true})}
  catch(e){$('#orderr').textContent=e.message}finally{$('#orderbtn').disabled=false}};
 function watch(id){if(es)es.close();es=new EventSource(`/api/books/${id}/events`);es.onmessage=e=>{const s=JSON.parse(e.data);render(s);if(s.status==='done'||s.status==='failed'){es.close();loadOld()}};history.replaceState({},'','?id='+id)}
