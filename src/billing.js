@@ -7,7 +7,7 @@ const key = process.env.STRIPE_SECRET_KEY || '';
 if (!key.startsWith('sk_test_')) throw new Error('STRIPE_SECRET_KEY must be a sk_test_ key');
 const stripe = new Stripe(key);
 const r = express.Router();
-const FUND_OPTIONS = [500, 1000, 2000];
+const FUND_OPTIONS = [500, 1000, 3000, 5000];
 
 r.get('/me', (req, res) => {
   const u = db.prepare('SELECT id,email,name,balance_cents FROM users WHERE id=?').get(req.session.uid);
