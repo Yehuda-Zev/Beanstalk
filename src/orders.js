@@ -75,7 +75,7 @@ async function status(userId, bookId) {
   const o = latest(bookId);
   if (!o) return null;
   if (o.lulu_job_id && o.status === 'ordered') {
-    try { const j = await print.getJob(o.lulu_job_id); const name = j.status && j.status.name; if (name && name !== o.lulu_status) { db.prepare('UPDATE print_orders SET lulu_status=? WHERE id=?').run(name, o.id); o.lulu_status = name; } } catch (e) { console.error('print status:', e.message); }
+    try { const j = await print.getJob(o.lulu_job_id); const name = j.status && j.status.name; if (name && name !== o.lulu_status) { const why = JSON.stringify({ status: j.status, items: (j.line_items || []).map((l) => l.status) }).slice(0, 400); console.log('Lulu job', o.lulu_job_id, name, why); db.prepare('UPDATE print_orders SET error=? WHERE id=?').run(why, o.id); db.prepare('UPDATE print_orders SET lulu_status=? WHERE id=?').run(name, o.id); o.lulu_status = name; } } catch (e) { console.error('print status:', e.message); }
   }
   return view(o);
 }

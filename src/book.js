@@ -140,7 +140,7 @@ async function pagesPhase(bookId, story, childId, { child = realChild } = {}) {
   const hp = child.headOf && story.pages.find((p) => !p.hidden && child.headOf(story.id, p.n));
   if (hp) {
     const row = { image: pageImg(hp.n) }, meta = await sharp(row.image).metadata(), box = child.headOf(story.id, hp.n);
-    const side = Math.round(Math.min(meta.width, meta.height, Math.max(box.w * meta.width, box.h * meta.height) * 1.7));   // head, hair and a little neck
+    const side = Math.round(Math.min(meta.width, meta.height, Math.max(box.w * meta.width, box.h * meta.height) * 1.4));   // head and hair, tight enough to leave neighbours out
     const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
     const rect = { left: Math.round(cl((box.x + box.w / 2) * meta.width - side / 2, 0, meta.width - side)), top: Math.round(cl((box.y + box.h / 2) * meta.height - side / 2, 0, meta.height - side)), width: side, height: side };
     face = await sharp(row.image).extract(rect).resize(512, 512).png().toBuffer();

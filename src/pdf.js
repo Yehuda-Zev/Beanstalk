@@ -1,6 +1,7 @@
 // Builds the finished book as a PDF: 20 picture pages with the story text on a soft panel in the chosen band, then an "About Me" page.
 // Pages are 11 x 7.33 in (3:2, like the pictures). Pictures are enlarged with a plain (non-AI) resampling filter here, not in storage.
 const PDFDocument = require('pdfkit');
+const fonts = require('./fonts');
 const sharp = require('sharp');
 const { ZONES } = require('./template');
 
@@ -70,6 +71,7 @@ function closingPage(doc, text) {
 }
 async function build({ story, pages, zones = {}, name = '' }) {
   const doc = new PDFDocument({ size: [PW, PH], margin: 0, autoFirstPage: false, info: { Title: story.title, Author: 'Storybook' } });
+  fonts.register(doc);
   const chunks = []; doc.on('data', (c) => chunks.push(c));
   const done = new Promise((res, rej) => { doc.on('end', () => res(Buffer.concat(chunks))); doc.on('error', rej); });
   // Pages that already carry a ready-enlarged picture (p.big, made while the book was being drawn) need no work here.

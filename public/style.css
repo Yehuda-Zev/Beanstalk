@@ -86,3 +86,7 @@ table{width:100%;border-collapse:collapse;font:15px system-ui,sans-serif;text-al
 .behind{max-width:1040px;margin:26px auto 0}.behind summary{cursor:pointer;font:700 1.5rem var(--hand);color:var(--cream);text-align:center;text-shadow:0 2px 0 rgba(0,0,0,.4)}
 .behind .info{color:rgba(255,244,214,.8);text-align:center;margin-top:8px}
 .panel .actions{margin-top:14px}
+
+/* review fixes: the order heading sits on paper, so it must be dark; no sideways scroll on narrow phones */
+#print .step{color:var(--ink);text-shadow:none;margin-top:22px}
+html,body{overflow-x:hidden}

@@ -97,3 +97,23 @@ Fix first:
 2. Book #4 was charged and never credited; a boot catch-up now credits any failed, charged book (money, -1)
 3. Wallet and progress bar don't refresh after a refund or a server crash (UI/money, -1 each)
 4. Jack's About Me portrait includes a sliver of the mother's face (PDF, -2)
+
+---
+
+## Run 6 — 2026-12-01 17:00–17:13 ET — reviewer: Claude (storybook-review skill, for Mark) — browser: Claude in Chrome
+Total 87 (was 88). Money and UI hold; the 60 s line is still missed and the new print flow hurts Engineering's housekeeping lines.
+PDF 38/40 · UI 18/20 · Money 20/20 · Engineering 11/20
+Photo: an adult woman's portrait the builder had not used before (outside the "photo of a child" assumption, so likeness is judged on that). Not a private window: Chrome's existing profile, signed out first, then signed in by the owner with Google.
+Little Red Riding Hood (book 13): submit 17:01:59 → character sheet approved by hand 17:02:33 → PDF link 17:03:24 (84 s; 50 s after approval, per the page).
+Jack and the Beanstalk (book 14): submit 17:04:05.5 → sheet shown 17:04:20.7 (15 s) → approved the instant it appeared → PDF link 17:05:11.7 (66 s; 49 s after approval, per the page). Best case is still 6 s over.
+Balance: 2.02 → fund 30.00 (owner entered the test card) 32.02 → book 13 31.03 → book 14 30.04 → refund of the $30.00 payment 0.04 → a new book was refused at 0.04 with "Your wallet needs at least $0.99 first. Add funds…". Whole history adds up to 0.04.
+Avg cost per book: $0.93 over 15 books, shown next to the $0.99 price; book 13 est. $0.80, book 14 est. $0.94.
+PDFs (downloaded from the live site, "cover to cover"): each is 26 pages: front cover, copyright page (publisher Yehuda Zev), story pp. 3–22 (20 pages), "The End", two blank pages, back cover with About Me (name, age, color, favorite thing, portrait). Same layouts and text panels in both. No text over a face on any page of either PDF (checked all 52 pages as contact sheets at 50 dpi, not at 400%). Text is real type (pdftotext reads it; Times fonts), not model lettering. Red keeps one recognisable child throughout; Jack too, with the same headband and vest.
+Not measured: the 3-attempt cap and best-of-3 pick (every page passed on attempt 1, shown as "attempt 1 of 1"); a real 400 px phone (the window would not shrink, so I loaded the home, finished-book and wallet pages in 400 px frames and did not run an upload there); sign out/in was checked with the Google account that signed back in, which was not the account that made books 13 and 14 (its older books 1–3 downloaded fine, 200 and %PDF); 400% zoom on text blocks.
+Changed since run 5: the downloaded PDF now has the front cover first and the back cover last; the in-page cover/book preview and approve button are gone (ordering approves the PDF); wallet top-ups $5/$10/$30/$50; Lulu sandbox printing (cover spread plus interior, address form, wallet charge, refund on failure); cover, copyright page and name/About Me validation.
+Fix first:
+1. Photo to PDF is 66 s at best and 84 s with a human pause; the sheet takes 15 s and pages 49–50 s (engineering, -6)
+2. The printed order is REJECTED by Lulu on the live site (book 12, job 373475; the earlier local job 373467 was rejected too). `pdffonts` shows the interior's Times fonts are not embedded, which printers refuse; the app also never logs Lulu's reason, so this is a strong guess, not a proven cause (blocks the print hand-in)
+3. `to-do.md` was last updated 2026-11-28 and says nothing about the cover, printing or the rejected order; /bible.html sits on "Loading…" on the live site because /api/sheets is dev-only, so the stored bible cannot be seen there (engineering, -1 and -1)
+4. Jack's About Me portrait shows a sliver of the mother's face at the right edge of the circle (PDF, -2)
+5. The form says the name is optional but refuses to start without it ("Please type the child's name."), and at 400 px the home page scrolls sideways and the address heading is pale (UI, -1 and -1)

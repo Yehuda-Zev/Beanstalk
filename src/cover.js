@@ -1,6 +1,7 @@
 // Book cover as ONE spread PDF (back | spine | front), the way Lulu wants it. Solid colour, gold trim, a centred oval picture.
 // Dimensions come in points; get them from Lulu's cover-dimensions endpoint for the real page count.
 const PDFDocument = require('pdfkit');
+const fonts = require('./fonts');
 const fs = require('fs');
 const path = require('path');
 
@@ -17,6 +18,7 @@ function build({ story, name, age = '', color = '', favorite = '', face = null, 
   const { width: W, height: H, spine: S, safe = 54 } = dims;
   const backW = (W - S) / 2, frontX = backW + S;
   const doc = new PDFDocument({ size: [W, H], margin: 0, info: { Title: story.title, Author: name || '' } });
+  fonts.register(doc);
   const chunks = []; doc.on('data', (c) => chunks.push(c));
   const done = new Promise((res, rej) => { doc.on('end', () => res(Buffer.concat(chunks))); doc.on('error', rej); });
   doc.rect(0, 0, W, H).fill(t.bg);

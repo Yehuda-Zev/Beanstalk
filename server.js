@@ -23,11 +23,15 @@ if (process.env.DEV_LOGIN === '1') {
 }
 app.post('/auth/logout', (req, res) => req.session.destroy(() => res.json({ ok: true })));
 
+// The character bible is read-only and holds no user data, so anyone can look at it (redrawing stays dev-only).
+{
+  const sheetsRO = require('./src/sheets');
+  app.get('/api/sheets', (_req, res) => res.json(sheetsRO.list()));
+  app.get('/api/sheets/:key/image', (req, res) => { const b = sheetsRO.image(req.params.key); b ? res.type('png').send(b) : res.sendStatus(404); });
+}
 if (process.env.DEV_LOGIN === '1') {
   const sheets = require('./src/sheets');
   sheets.seed();
-  app.get('/api/sheets', (_req, res) => res.json(sheets.list()));
-  app.get('/api/sheets/:key/image', (req, res) => { const b = sheets.image(req.params.key); b ? res.type('png').send(b) : res.sendStatus(404); });
   const bg = require('./src/backgrounds');
   app.get('/api/backgrounds/:story', (req, res, next) => { try { res.json(bg.list(req.params.story)); } catch (e) { next(e); } });
   app.get('/api/backgrounds/:story/:n/image', (req, res) => { const b = bg.image(req.params.story, +req.params.n); b ? res.type('png').send(b) : res.sendStatus(404); });
